@@ -1,0 +1,23 @@
+{
+  "name": "The AI Da'ee",
+  "short_name": "AI Da'ee",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#FBF9F5",
+  "theme_color": "#14342B",
+  "icons": [
+    {
+      "src": "/assets/aistudio/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/assets/aistudio/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ],
+  "description": "An Islamic scholarly guide and spiritual educator modeled after the prophetic temperament."
+}

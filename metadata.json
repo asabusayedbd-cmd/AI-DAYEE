@@ -1,0 +1,10 @@
+{
+  "name": " The AI Da\u0027ee by AS ",
+  "description": "An Islamic scholarly guide and spiritual educator modeled after the prophetic temperament, offering compassionate counsel grounded in the Qur\u0027an and Sunnah.",
+  "requestFramePermissions": [
+    "microphone"
+  ],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
