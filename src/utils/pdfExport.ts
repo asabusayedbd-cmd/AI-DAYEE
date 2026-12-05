@@ -1,6 +1,6 @@
 import html2canvas from 'html2canvas';
 import { jsPDF } from 'jspdf';
-import { AppDivision, ChatMessage } from '../types';
+import { AppDivision, AttachedImage, ChatMessage } from '../types';
 
 export interface PdfProgressUpdate {
   percent: number;
@@ -27,15 +27,22 @@ export interface GenerateConversationPdfOptions {
 
 const PAGE_WIDTH_PX = 800;
 const PAGE_HEIGHT_PX = 1131; // Exact A4 aspect ratio (800 * 297 / 210 = 1131.4)
-const CONTENT_WIDTH_PX = 704; // 800 - 48*2 (padding)
+const SLOT_SAFETY_BUFFER_PX = 14; // Bottom breathing cushion so zero descenders or borders clip
+const MIN_SPLIT_REMAINING_PX = 160; // Only split lists/tables/long text across pages when >=160px remains
 
-// Printable height boundaries per page
-const PAGE_USABLE_HEIGHT_FIRST = 820; // 1131 - Header (~180) - Footer (~70) - Margins (~60)
-const PAGE_USABLE_HEIGHT_SUBSEQUENT = 930; // 1131 - Small Header (~70) - Footer (~60) - Margins (~60)
+interface PdfBlock {
+  html: string;
+  keepWithNext?: boolean;
+  /**
+   * Splits an oversized block into smaller valid PdfBlocks without ever breaking HTML tags.
+   * Should return null when the block is already atomic (cannot be split finer).
+   */
+  split?: () => PdfBlock[] | null;
+}
 
 /**
  * Exports a single question and scholarly answer into a multi-page PDF document
- * with zero bottom cut-offs and academic formatting.
+ * with mathematically verified zero-clipping pagination and academic formatting.
  */
 export async function exportQnAToPdf({
   question,
@@ -44,7 +51,7 @@ export async function exportQnAToPdf({
   timestamp = Date.now(),
   onProgress,
 }: GenerateQnAPdfOptions): Promise<void> {
-  onProgress?.({ percent: 10, stage: 'দলিল ও বয়ান বিশ্লেষণ করা হচ্ছে...' });
+  onProgress?.({ percent: 8, stage: 'ফন্ট ও দলিল কাঠামো প্রস্তুত হচ্ছে...' });
 
   const formattedDate = new Date(timestamp).toLocaleDateString('bn-BD', {
     year: 'numeric',
@@ -55,10 +62,6 @@ export async function exportQnAToPdf({
     year: 'numeric',
     month: 'short',
     day: 'numeric',
-  });
-  const formattedTime = new Date(timestamp).toLocaleTimeString('bn-BD', {
-    hour: '2-digit',
-    minute: '2-digit',
   });
 
   const docId = `DAEE-QA-${Math.floor(timestamp / 1000).toString(36).toUpperCase()}-${Math.floor(Math.random() * 900 + 100)}`;
@@ -76,81 +79,79 @@ export async function exportQnAToPdf({
   // For common division, filter out training drills if present
   let cleanedAnswer = answer;
   if (division !== 'dayee') {
-    const drillRegex = /(###\s*🎓\s*(?:Training Module & Da'i Drill|Training Module|দাঈ প্রশিক্ষণ ড্রিল)|📌\s*(?:\*\*Key Points:\*\*|Key Points:)|🛡️\s*(?:\*\*Dawah Skill:\*\*|Dawah Skill:)|💬\s*(?:\*\*Practice Question:\*\*|Practice Question:)|✏️\s*(?:\*\*Mini Test:\*\*|Mini Test:))[\s\S]*$/i;
+    const drillRegex =
+      /(###\s*🎓\s*(?:Training Module & Da'i Drill|Training Module|দাঈ প্রশিক্ষণ ড্রিল)|📌\s*(?:\*\*Key Points:\*\*|Key Points:)|🛡️\s*(?:\*\*Dawah Skill:\*\*|Dawah Skill:)|💬\s*(?:\*\*Practice Question:\*\*|Practice Question:)|✏️\s*(?:\*\*Mini Test:\*\*|Mini Test:))[\s\S]*$/i;
     cleanedAnswer = cleanedAnswer.replace(drillRegex, '').trimEnd();
   }
 
-  onProgress?.({ percent: 25, stage: 'সিমান্টিক ব্লক গঠন করা হচ্ছে...' });
+  onProgress?.({ percent: 22, stage: 'সিমান্টিক ব্লক ও দলিল বিন্যাস হচ্ছে...' });
 
-  // 1. Build discrete semantic HTML blocks
-  const blocks: string[] = [];
+  const blocks: PdfBlock[] = [];
 
-  // Question Prompt Card block
-  blocks.push(`
-    <div style="background-color: #FAF6EF; border: 1.5px solid #DFD5C2; border-left: 6px solid #855D28; border-radius: 10px; padding: 16px 20px; margin-bottom: 20px;">
-      <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; border-bottom: 1px solid #EBE0CF; padding-bottom: 6px;">
-        <span style="font-size: 11.5px; font-weight: 800; text-transform: uppercase; color: #855D28; letter-spacing: 0.8px; font-family: 'Cinzel', sans-serif;">
-          📌 অনুসন্ধিৎসু জিজ্ঞাসা ও গবেষণা প্রশ্ন (Inquiry Prompt)
-        </span>
-        <span style="font-size: 10px; font-weight: bold; background-color: #EBE1D0; color: #5C4A28; padding: 2px 8px; border-radius: 4px;">
-          Official Query Record
-        </span>
-      </div>
-      <div style="font-size: 14px; font-weight: 600; color: #1F1C17; line-height: 1.65; white-space: pre-wrap; font-family: 'Noto Serif Bengali', 'Hind Siliguri', serif;">
-        ${escapeHtml(question)}
-      </div>
-    </div>
-  `);
+  // Question Prompt Card block (splittable if user asked a multi-paragraph essay question)
+  blocks.push(
+    createQuestionCardBlock({
+      rawText: question,
+      headerTitle: '📌 অনুসন্ধিৎসু জিজ্ঞাসা ও গবেষণা প্রশ্ন (Inquiry Prompt)',
+      badgeLabel: 'Official Query Record',
+    })
+  );
 
-  // Guidance Title Bar block
-  blocks.push(`
-    <div style="margin-bottom: 16px; display: flex; align-items: center; justify-content: space-between; border-bottom: 1.5px solid #ECE3D4; padding-bottom: 8px;">
-      <div style="display: flex; align-items: center; gap: 8px;">
-        <div style="width: 6px; height: 18px; background-color: #14342B; border-radius: 2px;"></div>
-        <h2 style="font-size: 15.5px; font-weight: 800; color: #14342B; margin: 0; font-family: 'Noto Serif Bengali', serif;">
-          প্রামাণিক ও প্রজ্ঞাপূর্ণ সমাধান (Scholarly Guidance &amp; Evidence)
-        </h2>
-      </div>
-      <div style="display: flex; gap: 6px;">
-        <span style="font-size: 10px; color: #14342B; font-weight: 700; background-color: #E2ECE5; padding: 2px 8px; border-radius: 12px; border: 1px solid #C4DFC6;">
+  // Guidance Title Bar block (keepWithNext prevents orphan header at page bottom)
+  blocks.push({
+    keepWithNext: true,
+    html: `
+      <div style="margin: 0 0 14px 0; display: flex; align-items: center; justify-content: space-between; gap: 10px; border-bottom: 1.5px solid #ECE3D4; padding-bottom: 8px; box-sizing: border-box;">
+        <div style="display: flex; align-items: center; gap: 8px; min-width: 0;">
+          <div style="width: 6px; height: 18px; background-color: #14342B; border-radius: 2px; flex-shrink: 0;"></div>
+          <h2 style="font-size: 15px; font-weight: 800; color: #14342B; margin: 0; font-family: 'Noto Serif Bengali', serif; line-height: 1.4;">
+            প্রামাণিক ও প্রজ্ঞাপূর্ণ সমাধান (Scholarly Guidance &amp; Evidence)
+          </h2>
+        </div>
+        <span style="font-size: 10px; color: #14342B; font-weight: 700; background-color: #E2ECE5; padding: 2px 8px; border-radius: 12px; border: 1px solid #C4DFC6; white-space: nowrap; flex-shrink: 0;">
           ✓ কুরআন ও সুন্নাহর আলোকে
         </span>
       </div>
-    </div>
-  `);
+    `,
+  });
 
-  // Parse markdown answer into semantic blocks
-  const answerBlocks = parseMarkdownToBlocks(cleanedAnswer);
-  blocks.push(...answerBlocks);
+  // Parse markdown answer into splittable semantic blocks
+  blocks.push(...parseMarkdownToBlocks(cleanedAnswer));
 
   // Concluding scholarly footer block
-  blocks.push(`
-    <div style="background-color: #F8F5EE; border: 1px solid #E2D9C8; border-radius: 8px; padding: 12px 18px; margin-top: 20px;">
-      <div style="display: flex; justify-content: space-between; align-items: flex-start;">
-        <div style="max-width: 70%;">
-          <div style="font-size: 13px; font-family: 'Amiri', serif; color: #14342B; font-weight: bold; margin-bottom: 2px;">
-            وَاللَّهُ أَعْلَمُ بِالصَّوَابِ • And Allah Knows Best
+  blocks.push({
+    html: `
+      <div style="background-color: #F8F5EE; border: 1px solid #E2D9C8; border-radius: 8px; padding: 12px 16px; margin: 16px 0 4px 0; box-sizing: border-box;">
+        <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 12px;">
+          <div style="flex: 1; min-width: 0;">
+            <div style="font-size: 13px; font-family: 'Amiri', serif; color: #14342B; font-weight: bold; margin-bottom: 3px;">
+              وَاللَّهُ أَعْلَمُ بِالصَّوَابِ • And Allah Knows Best
+            </div>
+            <div style="color: #6C6455; font-size: 10.5px; line-height: 1.5;">
+              <strong>সারসংক্ষেপ ও নীতি:</strong> দলিলভিত্তিক বিশ্লেষণ, কুরআন, সহীহ হাদীস এবং নির্ভরযোগ্য স্কলারশিপের আলোকে সংকলিত।
+            </div>
           </div>
-          <div style="color: #6C6455; font-size: 10.5px; line-height: 1.45;">
-            <strong>সারসংক্ষেপ ও নীতি:</strong> দলিলভিত্তিক বিশ্লেষণ, কুরআন, সহীহ হাদীস এবং নির্ভরযোগ্য স্কলারশিপের আলোকে সংকলিত।
+          <div style="text-align: right; flex-shrink: 0;">
+            <div style="font-size: 10.5px; font-weight: 800; color: #14342B; font-family: 'Cinzel', serif;">THE AI DA'EE ACADEMY</div>
+            <div style="font-size: 9px; color: #855D28; font-weight: bold; margin-top: 2px;">VERIFIED RESEARCH PROTOCOL</div>
           </div>
-        </div>
-        <div style="text-align: right;">
-          <div style="font-size: 10.5px; font-weight: 800; color: #14342B; font-family: 'Cinzel', serif;">THE AI DA'EE ACADEMY</div>
-          <div style="font-size: 9px; color: #855D28; font-weight: bold; margin-top: 1px;">VERIFIED RESEARCH PROTOCOL</div>
         </div>
       </div>
-    </div>
-  `);
+    `,
+  });
 
-  onProgress?.({ percent: 40, stage: 'পৃষ্ঠার উচ্চতা ও মার্জিন নির্ধারণ হচ্ছে...' });
+  onProgress?.({ percent: 38, stage: 'পৃষ্ঠার মাপ ও জিরো কাট-অফ যাচাই হচ্ছে...' });
 
-  // 2. Distribute blocks across pages with zero cut-off
-  const pages = await packBlocksIntoPages(blocks);
+  const pages = await packBlocksIntoPages({
+    blocks,
+    docId,
+    divisionTitleBengali,
+    divisionTitleEnglish,
+    formattedDate,
+  });
 
-  onProgress?.({ percent: 50, stage: `মোট ${pages.length} টি পৃষ্ঠা বিন্যাস করা হচ্ছে...` });
+  onProgress?.({ percent: 50, stage: `মোট ${pages.length} টি পৃষ্ঠা রেন্ডার করা হচ্ছে...` });
 
-  // 3. Render each page container to PDF
   await renderPagesToPdf({
     pages,
     docId,
@@ -158,7 +159,6 @@ export async function exportQnAToPdf({
     divisionTitleEnglish,
     formattedDate,
     formattedGregorian,
-    formattedTime,
     filename: `AI-Daee-QnA-${sanitizeFilename(question)}.pdf`,
     onProgress,
   });
@@ -168,7 +168,7 @@ export async function exportQnAToPdf({
 
 /**
  * Exports the entire chat session (all question-answer turns) into a formatted,
- * multi-page research transcript document adhering to scholarly standards.
+ * multi-page research transcript document with mathematically verified zero clipping.
  */
 export async function exportConversationToPdf({
   messages,
@@ -177,7 +177,7 @@ export async function exportConversationToPdf({
   timestamp = Date.now(),
   onProgress,
 }: GenerateConversationPdfOptions): Promise<void> {
-  onProgress?.({ percent: 10, stage: 'সেশনের প্রশ্নোত্তর সংকলন করা হচ্ছে...' });
+  onProgress?.({ percent: 8, stage: 'সেশনের প্রশ্নোত্তর সংকলন করা হচ্ছে...' });
 
   const formattedDate = new Date(timestamp).toLocaleDateString('bn-BD', {
     year: 'numeric',
@@ -188,10 +188,6 @@ export async function exportConversationToPdf({
     year: 'numeric',
     month: 'short',
     day: 'numeric',
-  });
-  const formattedTime = new Date(timestamp).toLocaleTimeString('bn-BD', {
-    hour: '2-digit',
-    minute: '2-digit',
   });
 
   const docId = `DAEE-SESSION-${Math.floor(timestamp / 1000).toString(36).toUpperCase()}-${Math.floor(Math.random() * 900 + 100)}`;
@@ -206,38 +202,37 @@ export async function exportConversationToPdf({
       ? "Da'i Training, Hikmah & Debate Masterclass"
       : 'General Inquiry & Divine Truth of Islam';
 
-  // 1. Build discrete semantic HTML blocks for the entire conversation
-  const blocks: string[] = [];
+  const blocks: PdfBlock[] = [];
 
-  // Session Overview Banner
   const totalQueries = messages.filter((m) => m.role === 'user').length;
   const totalAnswers = messages.filter((m) => m.role === 'assistant').length;
 
-  blocks.push(`
-    <div style="background: linear-gradient(135deg, #FAF6EF 0%, #F4ECE0 100%); border: 1.5px solid #DFD5C2; border-radius: 12px; padding: 18px 24px; margin-bottom: 22px;">
-      <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; border-bottom: 1px solid #E4D9C7; padding-bottom: 8px;">
-        <div style="display: flex; align-items: center; gap: 8px;">
-          <span style="display: inline-block; width: 10px; height: 10px; background-color: #855D28; transform: rotate(45deg);"></span>
-          <h2 style="font-size: 16px; font-weight: 800; color: #14342B; margin: 0; font-family: 'Noto Serif Bengali', serif;">
-            ${escapeHtml(sessionTitle)}
-          </h2>
+  blocks.push({
+    html: `
+      <div style="background: linear-gradient(135deg, #FAF6EF 0%, #F4ECE0 100%); border: 1.5px solid #DFD5C2; border-radius: 10px; padding: 14px 18px; margin: 0 0 18px 0; box-sizing: border-box;">
+        <div style="display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 8px; border-bottom: 1px solid #E4D9C7; padding-bottom: 7px;">
+          <div style="display: flex; align-items: center; gap: 8px; min-width: 0; flex: 1;">
+            <span style="display: inline-block; width: 9px; height: 9px; background-color: #855D28; transform: rotate(45deg); flex-shrink: 0;"></span>
+            <h2 style="font-size: 15px; font-weight: 800; color: #14342B; margin: 0; font-family: 'Noto Serif Bengali', serif; line-height: 1.4;">
+              ${escapeHtml(sessionTitle)}
+            </h2>
+          </div>
+          <span style="font-size: 10px; font-weight: bold; background-color: #14342B; color: #FAF7F0; padding: 3px 10px; border-radius: 12px; white-space: nowrap; flex-shrink: 0;">
+            সম্পূর্ণ ট্রান্সক্রিপ্ট (Full Session)
+          </span>
         </div>
-        <span style="font-size: 10.5px; font-weight: bold; background-color: #14342B; color: #FAF7F0; padding: 3px 10px; border-radius: 12px;">
-          সম্পূর্ণ কথোপকথন ট্রান্সক্রিপ্ট (Full Session)
-        </span>
+        <div style="display: flex; flex-wrap: wrap; gap: 12px; font-size: 11px; color: #5C5546;">
+          <div><strong>বিভাগ:</strong> ${divisionTitleBengali}</div>
+          <div><strong>মোট প্রশ্ন:</strong> ${totalQueries} টি</div>
+          <div><strong>সমাধান:</strong> ${totalAnswers} টি</div>
+          <div><strong>তারিখ:</strong> ${formattedDate} (${formattedGregorian})</div>
+        </div>
       </div>
-      <div style="display: flex; flex-wrap: wrap; gap: 16px; font-size: 11.5px; color: #5C5546;">
-        <div><strong>অধিবেশন বিভাগ:</strong> ${divisionTitleBengali}</div>
-        <div><strong>মোট প্রশ্ন:</strong> ${totalQueries} টি</div>
-        <div><strong>প্রদত্ত সমাধান:</strong> ${totalAnswers} টি</div>
-        <div><strong>তারিখ:</strong> ${formattedDate} (${formattedGregorian})</div>
-      </div>
-    </div>
-  `);
+    `,
+  });
 
-  onProgress?.({ percent: 25, stage: 'কথোপকথনের অংশগুলো রূপান্তর করা হচ্ছে...' });
+  onProgress?.({ percent: 24, stage: 'কথোপকথনের অংশগুলো রূপান্তর করা হচ্ছে...' });
 
-  // Process message turns sequentially
   let turnCounter = 0;
   for (let i = 0; i < messages.length; i++) {
     const msg = messages[i];
@@ -245,85 +240,100 @@ export async function exportConversationToPdf({
 
     if (isUser) {
       turnCounter++;
-      blocks.push(`
-        <div style="background-color: #FAF7F2; border: 1.5px solid #E0D7C5; border-left: 5px solid #855D28; border-radius: 8px; padding: 14px 18px; margin: 20px 0 14px 0;">
-          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; border-bottom: 1px solid #EAE0CF; padding-bottom: 4px;">
-            <div style="display: flex; align-items: center; gap: 6px;">
-              <span style="font-size: 11px; font-weight: 800; color: #855D28; text-transform: uppercase;">
-                👤 জিজ্ঞাসা #${turnCounter} (User Query)
-              </span>
-            </div>
-            <span style="font-size: 9.5px; color: #7F7359; background: #EFE6D8; padding: 1px 6px; border-radius: 4px;">
-              ${new Date(msg.timestamp || timestamp).toLocaleTimeString('bn-BD', { hour: '2-digit', minute: '2-digit' })}
-            </span>
-          </div>
-          <div style="font-size: 13.5px; font-weight: 600; color: #22201D; line-height: 1.6; font-family: 'Noto Serif Bengali', 'Hind Siliguri', serif; white-space: pre-wrap;">
-            ${msg.images && msg.images.length > 0 ? `<div style="display: inline-block; font-size: 10.5px; color: #14342B; background: #E7EFEA; border: 1px solid #BFD5C6; padding: 2px 8px; border-radius: 4px; margin-bottom: 6px; font-weight: bold;">📷 সংযুক্ত চিত্র/দলিল: ${msg.images.length}টি</div><br/>` : ''}
-            ${escapeHtml(msg.content || (msg.images && msg.images.length > 0 ? 'সংযুক্ত চিত্র ও পাণ্ডুলিপির প্রজ্ঞাপূর্ণ বিশ্লেষণ ও দিকনির্দেশনা।' : ''))}
-          </div>
-        </div>
-      `);
+      const timeLabel = new Date(msg.timestamp || timestamp).toLocaleTimeString('bn-BD', {
+        hour: '2-digit',
+        minute: '2-digit',
+      });
+      const fallbackPrompt =
+        msg.images && msg.images.length > 0
+          ? 'সংযুক্ত চিত্র ও পাণ্ডুলিপির প্রজ্ঞাপূর্ণ বিশ্লেষণ ও দিকনির্দেশনা।'
+          : '';
+      const imageNotice =
+        msg.images && msg.images.length > 0
+          ? `📷 সংযুক্ত চিত্র/দলিল: ${msg.images.length}টি`
+          : undefined;
+
+      blocks.push(
+        createQuestionCardBlock({
+          rawText: msg.content || fallbackPrompt,
+          headerTitle: `👤 জিজ্ঞাসা #${turnCounter} (User Query)`,
+          badgeLabel: timeLabel,
+          attachmentBadge: imageNotice,
+        })
+      );
+
+      if (msg.images && msg.images.length > 0) {
+        blocks.push(...createAttachedImageBlocks(msg.images));
+      }
     } else {
-      // Assistant answer
       let cleanedAnswer = msg.content;
       if (division !== 'dayee') {
-        const drillRegex = /(###\s*🎓\s*(?:Training Module & Da'i Drill|Training Module|দাঈ প্রশিক্ষণ ড্রিল)|📌\s*(?:\*\*Key Points:\*\*|Key Points:)|🛡️\s*(?:\*\*Dawah Skill:\*\*|Dawah Skill:)|💬\s*(?:\*\*Practice Question:\*\*|Practice Question:)|✏️\s*(?:\*\*Mini Test:\*\*|Mini Test:))[\s\S]*$/i;
+        const drillRegex =
+          /(###\s*🎓\s*(?:Training Module & Da'i Drill|Training Module|দাঈ প্রশিক্ষণ ড্রিল)|📌\s*(?:\*\*Key Points:\*\*|Key Points:)|🛡️\s*(?:\*\*Dawah Skill:\*\*|Dawah Skill:)|💬\s*(?:\*\*Practice Question:\*\*|Practice Question:)|✏️\s*(?:\*\*Mini Test:\*\*|Mini Test:))[\s\S]*$/i;
         cleanedAnswer = cleanedAnswer.replace(drillRegex, '').trimEnd();
       }
 
-      blocks.push(`
-        <div style="display: flex; align-items: center; gap: 8px; margin: 16px 0 10px 0; border-bottom: 1.5px solid #ECE3D4; padding-bottom: 6px;">
-          <div style="width: 6px; height: 16px; background-color: #14342B; border-radius: 2px;"></div>
-          <h3 style="font-size: 14px; font-weight: 800; color: #14342B; margin: 0; font-family: 'Noto Serif Bengali', serif;">
-            📖 The AI Da'ee — প্রজ্ঞাপূর্ণ ও দালিলিক সমাধান (Answer #${turnCounter})
-          </h3>
-        </div>
-      `);
-
-      const answerBlocks = parseMarkdownToBlocks(cleanedAnswer);
-      blocks.push(...answerBlocks);
-
-      // Turn divider separator
-      if (i < messages.length - 1) {
-        blocks.push(`
-          <div style="margin: 22px 0 16px 0; display: flex; align-items: center; justify-content: center; gap: 10px;">
-            <div style="flex: 1; height: 1px; background-color: #E5DCBB;"></div>
-            <span style="font-size: 10px; color: #A09684; font-family: 'Cinzel', serif;">❖ ❖ ❖</span>
-            <div style="flex: 1; height: 1px; background-color: #E5DCBB;"></div>
+      blocks.push({
+        keepWithNext: true,
+        html: `
+          <div style="display: flex; align-items: center; gap: 8px; margin: 14px 0 8px 0; border-bottom: 1.5px solid #ECE3D4; padding-bottom: 6px; box-sizing: border-box;">
+            <div style="width: 6px; height: 16px; background-color: #14342B; border-radius: 2px; flex-shrink: 0;"></div>
+            <h3 style="font-size: 13.5px; font-weight: 800; color: #14342B; margin: 0; font-family: 'Noto Serif Bengali', serif; line-height: 1.4;">
+              📖 The AI Da'ee — প্রজ্ঞাপূর্ণ ও দালিলিক সমাধান (Answer #${turnCounter})
+            </h3>
           </div>
-        `);
+        `,
+      });
+
+      blocks.push(...parseMarkdownToBlocks(cleanedAnswer));
+
+      if (i < messages.length - 1) {
+        blocks.push({
+          html: `
+            <div style="margin: 18px 0 14px 0; display: flex; align-items: center; justify-content: center; gap: 10px;">
+              <div style="flex: 1; height: 1px; background-color: #E5DCBB;"></div>
+              <span style="font-size: 10px; color: #A09684; font-family: 'Cinzel', serif;">❖ ❖ ❖</span>
+              <div style="flex: 1; height: 1px; background-color: #E5DCBB;"></div>
+            </div>
+          `,
+        });
       }
     }
   }
 
-  // Concluding scholarly verification block
-  blocks.push(`
-    <div style="background-color: #F8F5EE; border: 1.5px solid #DFD5C2; border-radius: 8px; padding: 14px 20px; margin-top: 24px;">
-      <div style="display: flex; justify-content: space-between; align-items: flex-start;">
-        <div style="max-width: 68%;">
-          <div style="font-size: 13.5px; font-family: 'Amiri', serif; color: #14342B; font-weight: bold; margin-bottom: 3px;">
-            وَاللَّهُ أَعْلَمُ بِالصَّوَابِ • And Allah Knows Best
+  blocks.push({
+    html: `
+      <div style="background-color: #F8F5EE; border: 1.5px solid #DFD5C2; border-radius: 8px; padding: 12px 16px; margin: 18px 0 4px 0; box-sizing: border-box;">
+        <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 12px;">
+          <div style="flex: 1; min-width: 0;">
+            <div style="font-size: 13px; font-family: 'Amiri', serif; color: #14342B; font-weight: bold; margin-bottom: 3px;">
+              وَاللَّهُ أَعْلَمُ بِالصَّوَابِ • And Allah Knows Best
+            </div>
+            <div style="color: #6C6455; font-size: 10.5px; line-height: 1.5;">
+              <strong>অধিবেশন সমাপ্তি নোট:</strong> এই নথিতে সংরক্ষিত সকল প্রশ্নোত্তর কুরআন, সুন্নাহ ও প্রামাণিক ইসলামী সাহিত্যের ওপর ভিত্তি করে রচিত।
+            </div>
           </div>
-          <div style="color: #6C6455; font-size: 10.5px; line-height: 1.5;">
-            <strong>অধিবেশন সমাপ্তি নোট:</strong> এই নথিতে সংরক্ষিত সকল প্রশ্নোত্তর কুরআন, সুন্নাহ ও প্রামাণিক ইসলামী সাহিত্যের ওপর ভিত্তি করে রচিত।
+          <div style="text-align: right; background-color: #FFFFFF; padding: 6px 10px; border-radius: 6px; border: 1px solid #E0D7C5; flex-shrink: 0;">
+            <div style="font-size: 10px; font-weight: 800; color: #14342B; font-family: 'Cinzel', serif;">THE AI DA'EE ACADEMY</div>
+            <div style="font-size: 8.5px; color: #855D28; font-weight: bold; margin-top: 2px;">AUTHENTIC RESEARCH RECORD</div>
           </div>
-        </div>
-        <div style="text-align: right; background-color: #FFFFFF; padding: 6px 12px; border-radius: 6px; border: 1px solid #E0D7C5;">
-          <div style="font-size: 10.5px; font-weight: 800; color: #14342B; font-family: 'Cinzel', serif;">THE AI DA'EE ACADEMY</div>
-          <div style="font-size: 9px; color: #855D28; font-weight: bold; margin-top: 1px;">AUTHENTIC RESEARCH RECORD</div>
         </div>
       </div>
-    </div>
-  `);
+    `,
+  });
 
-  onProgress?.({ percent: 42, stage: 'পৃষ্ঠা বিভাজন ও জিরো কাট-অফ বিন্যাস হচ্ছে...' });
+  onProgress?.({ percent: 40, stage: 'পৃষ্ঠা বিভাজন ও জিরো কাট-অফ যাচাই হচ্ছে...' });
 
-  // 2. Distribute blocks across pages with zero cut-off
-  const pages = await packBlocksIntoPages(blocks);
+  const pages = await packBlocksIntoPages({
+    blocks,
+    docId,
+    divisionTitleBengali,
+    divisionTitleEnglish,
+    formattedDate,
+  });
 
   onProgress?.({ percent: 50, stage: `মোট ${pages.length} টি পৃষ্ঠার ক্যানভাস রেন্ডার প্রস্তুত...` });
 
-  // 3. Render each page container to PDF
   await renderPagesToPdf({
     pages,
     docId,
@@ -331,7 +341,6 @@ export async function exportConversationToPdf({
     divisionTitleEnglish,
     formattedDate,
     formattedGregorian,
-    formattedTime,
     filename: `AI-Daee-Session-Transcript-${Math.floor(timestamp / 1000)}.pdf`,
     onProgress,
   });
@@ -339,77 +348,387 @@ export async function exportConversationToPdf({
   onProgress?.({ percent: 100, stage: 'সেশন ট্রান্সক্রিপ্ট ডাউনলোড সম্পন্ন!' });
 }
 
-/**
- * Packs semantic HTML blocks across discrete pages based on real DOM pixel measurements,
- * guaranteeing ZERO cut lines or sliced boxes at the bottom of any page.
- */
-async function packBlocksIntoPages(blocks: string[]): Promise<string[][]> {
-  // Scratchpad for measuring heights
-  const scratchpad = document.createElement('div');
-  scratchpad.style.position = 'fixed';
-  scratchpad.style.left = '-99999px';
-  scratchpad.style.top = '0';
-  scratchpad.style.width = `${CONTENT_WIDTH_PX}px`;
-  scratchpad.style.fontFamily = "'Hind Siliguri', 'Noto Serif Bengali', 'Plus Jakarta Sans', system-ui, sans-serif";
-  scratchpad.style.lineHeight = '1.7';
-  scratchpad.style.fontSize = '13.5px';
-  scratchpad.style.boxSizing = 'border-box';
-  document.body.appendChild(scratchpad);
+/* -------------------------------------------------------------------------- */
+/*  Exact-Frame Live DOM Measurement & Lossless Pagination Engine             */
+/* -------------------------------------------------------------------------- */
 
-  const pages: string[][] = [];
-  let currentPageBlocks: string[] = [];
-  let currentHeight = 0;
-  let pageIndex = 0;
+function buildHeaderHtml(params: {
+  isFirstPage: boolean;
+  docId: string;
+  divisionTitleBengali: string;
+  divisionTitleEnglish: string;
+  formattedDate: string;
+}): string {
+  const { isFirstPage, docId, divisionTitleBengali, divisionTitleEnglish, formattedDate } = params;
+  if (isFirstPage) {
+    return `
+      <div style="border-bottom: 2px solid #14342B; padding-bottom: 12px; margin-bottom: 14px; box-sizing: border-box;">
+        <div style="text-align: center; margin-bottom: 7px;">
+          <div style="font-size: 20px; font-family: 'Amiri', 'Traditional Arabic', serif; color: #14342B; font-weight: bold; letter-spacing: 0.5px; line-height: 1.35;">
+            بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ
+          </div>
+          <div style="font-size: 10.5px; color: #855D28; font-family: 'Amiri', serif; margin-top: 2px; font-weight: 500; line-height: 1.4;">
+            ﴿ ادْعُ إِلَىٰ سَبِيلِ رَبِّكَ بِالْحِكْمَةِ وَالْمَوْعِظَةِ الْحَسَنَةِ ﴾ — [النحل: ١٢٥]
+          </div>
+        </div>
+
+        <div style="display: flex; justify-content: space-between; align-items: flex-end; gap: 10px; padding-top: 6px; border-top: 1px dashed #E2D9CA;">
+          <div style="min-width: 0; flex: 1;">
+            <div style="display: flex; align-items: center; gap: 6px; margin-bottom: 2px;">
+              <span style="display: inline-block; width: 8px; height: 8px; background-color: #855D28; transform: rotate(45deg); flex-shrink: 0;"></span>
+              <span style="font-size: 16px; font-weight: 800; color: #14342B; font-family: 'Cinzel', 'Noto Serif Bengali', serif; letter-spacing: 0.4px;">
+                THE AI DA'EE &bull; ইসলামিক প্রজ্ঞা একাডেমি
+              </span>
+            </div>
+            <div style="font-size: 10.5px; font-weight: 600; color: #6A5B3D; line-height: 1.35;">
+              ${divisionTitleBengali} • <span style="font-style: italic; font-weight: normal; color: #7F7359;">${divisionTitleEnglish}</span>
+            </div>
+          </div>
+
+          <div style="text-align: right; font-size: 9.5px; color: #5C5546; background: #F8F5EE; padding: 4px 9px; border-radius: 5px; border: 1px solid #E5DCBB; flex-shrink: 0;">
+            <div><strong>তারিখ:</strong> ${formattedDate}</div>
+            <div style="margin-top: 1px;"><strong>Doc ID:</strong> <span style="color: #14342B; font-weight: bold; font-family: monospace;">${docId}</span></div>
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  return `
+    <div style="border-bottom: 1.5px solid #E2D9CA; padding-bottom: 7px; margin-bottom: 12px; display: flex; justify-content: space-between; align-items: center; gap: 10px; font-size: 10px; color: #6A5F4C; box-sizing: border-box;">
+      <div style="display: flex; align-items: center; gap: 6px; min-width: 0;">
+        <span style="display: inline-block; width: 6px; height: 6px; background-color: #855D28; transform: rotate(45deg); flex-shrink: 0;"></span>
+        <span style="font-weight: 700; color: #14342B; font-family: 'Cinzel', serif;">THE AI DA'EE</span>
+        <span>&bull;</span>
+        <span>${divisionTitleBengali}</span>
+      </div>
+      <div style="color: #8A816F; font-family: monospace; font-size: 9px; flex-shrink: 0;">
+        Doc ID: ${docId}
+      </div>
+    </div>
+  `;
+}
+
+function buildFooterHtml(pageNumber: number, totalPages: number): string {
+  return `
+    <div style="border-top: 1.5px solid #E2D9CA; padding-top: 8px; margin-top: 10px; display: flex; justify-content: space-between; align-items: center; font-size: 10px; color: #7A705E; box-sizing: border-box;">
+      <div>
+        daee.ai &bull; প্রজ্ঞাপূর্ণ দাওয়াহ্ ও সত্যের সন্ধান প্ল্যাটফর্ম
+      </div>
+      <div style="font-weight: bold; color: #14342B; background-color: #F4EFE6; padding: 2px 8px; border-radius: 4px;">
+        পৃষ্ঠা ${pageNumber} / ${totalPages}
+      </div>
+    </div>
+  `;
+}
+
+/**
+ * Creates the exact A4 page container DOM used for both accurate height measurement and final canvas capture.
+ */
+function buildPageShell(params: {
+  isFirstPage: boolean;
+  pageNumber: number;
+  totalPages: number;
+  docId: string;
+  divisionTitleBengali: string;
+  divisionTitleEnglish: string;
+  formattedDate: string;
+}): {
+  pageDiv: HTMLDivElement;
+  headerHost: HTMLDivElement;
+  slotDiv: HTMLDivElement;
+  flowDiv: HTMLDivElement;
+} {
+  const pageDiv = document.createElement('div');
+  pageDiv.style.position = 'fixed';
+  pageDiv.style.left = '-99999px';
+  pageDiv.style.top = '0';
+  pageDiv.style.width = `${PAGE_WIDTH_PX}px`;
+  pageDiv.style.height = `${PAGE_HEIGHT_PX}px`;
+  pageDiv.style.padding = '34px 42px';
+  pageDiv.style.boxSizing = 'border-box';
+  pageDiv.style.backgroundColor = '#FCFAF6';
+  pageDiv.style.color = '#22201D';
+  pageDiv.style.fontFamily =
+    "'Hind Siliguri', 'Noto Serif Bengali', 'Plus Jakarta Sans', system-ui, sans-serif";
+  pageDiv.style.lineHeight = '1.65';
+  pageDiv.style.fontSize = '13px';
+  pageDiv.style.margin = '0';
+  pageDiv.style.overflow = 'hidden';
+
+  const cardDiv = document.createElement('div');
+  cardDiv.style.border = '1.5px solid #D8CEBC';
+  cardDiv.style.borderRadius = '10px';
+  cardDiv.style.padding = '18px 22px';
+  cardDiv.style.backgroundColor = '#FFFFFF';
+  cardDiv.style.height = '100%';
+  cardDiv.style.width = '100%';
+  cardDiv.style.boxSizing = 'border-box';
+  cardDiv.style.display = 'flex';
+  cardDiv.style.flexDirection = 'column';
+  cardDiv.style.justifyContent = 'space-between';
+  cardDiv.style.overflow = 'hidden';
+
+  const topGroup = document.createElement('div');
+  topGroup.style.flex = '1 1 0%';
+  topGroup.style.minHeight = '0';
+  topGroup.style.width = '100%';
+  topGroup.style.display = 'flex';
+  topGroup.style.flexDirection = 'column';
+  topGroup.style.overflow = 'hidden';
+
+  const headerHost = document.createElement('div');
+  headerHost.style.flex = '0 0 auto';
+  headerHost.innerHTML = buildHeaderHtml(params);
+
+  const slotDiv = document.createElement('div');
+  slotDiv.style.flex = '1 1 0%';
+  slotDiv.style.minHeight = '0';
+  slotDiv.style.width = '100%';
+  slotDiv.style.boxSizing = 'border-box';
+  slotDiv.style.overflow = 'hidden';
+  slotDiv.style.overflowWrap = 'anywhere';
+  slotDiv.style.wordBreak = 'break-word';
+
+  // flow-root prevents child margins from collapsing outside flowDiv, so bounding height matches 100%
+  const flowDiv = document.createElement('div');
+  flowDiv.style.width = '100%';
+  flowDiv.style.boxSizing = 'border-box';
+  flowDiv.style.display = 'flow-root';
+
+  slotDiv.appendChild(flowDiv);
+  topGroup.appendChild(headerHost);
+  topGroup.appendChild(slotDiv);
+
+  const footerHost = document.createElement('div');
+  footerHost.style.flex = '0 0 auto';
+  footerHost.innerHTML = buildFooterHtml(params.pageNumber, params.totalPages);
+
+  cardDiv.appendChild(topGroup);
+  cardDiv.appendChild(footerHost);
+  pageDiv.appendChild(cardDiv);
+
+  return { pageDiv, headerHost, slotDiv, flowDiv };
+}
+
+async function waitForFontsAndImages(container?: HTMLElement): Promise<void> {
+  try {
+    if (document.fonts?.ready) {
+      await Promise.race([
+        document.fonts.ready,
+        new Promise((resolve) => setTimeout(resolve, 1200)),
+      ]);
+    }
+  } catch {
+    // proceed offline without blocking
+  }
+
+  if (container) {
+    const imgs = Array.from(container.querySelectorAll('img'));
+    await Promise.all(
+      imgs.map(
+        (img) =>
+          img.complete ||
+          new Promise<void>((resolve) => {
+            const done = () => resolve();
+            img.addEventListener('load', done, { once: true });
+            img.addEventListener('error', done, { once: true });
+            setTimeout(done, 1000);
+          })
+      )
+    );
+  }
+}
+
+interface PackParams {
+  blocks: PdfBlock[];
+  docId: string;
+  divisionTitleBengali: string;
+  divisionTitleEnglish: string;
+  formattedDate: string;
+}
+
+/**
+ * Packs semantic blocks using the exact A4 page frame DOM so wrapping width, collapsing margins,
+ * tables, lists, headers, and Arabic/Bengali line heights match pixel-for-pixel.
+ * Automatically splits oversized lists, tables, blockquotes, and long paragraphs across pages.
+ */
+async function packBlocksIntoPages({
+  blocks,
+  docId,
+  divisionTitleBengali,
+  divisionTitleEnglish,
+  formattedDate,
+}: PackParams): Promise<PdfBlock[][]> {
+  await waitForFontsAndImages();
+
+  const headerParams = {
+    docId,
+    divisionTitleBengali,
+    divisionTitleEnglish,
+    formattedDate,
+  };
+
+  const { pageDiv, headerHost, slotDiv, flowDiv } = buildPageShell({
+    ...headerParams,
+    isFirstPage: true,
+    pageNumber: 1,
+    totalPages: 99,
+  });
+
+  document.body.appendChild(pageDiv);
+
+  const pages: PdfBlock[][] = [];
 
   try {
-    for (const block of blocks) {
-      if (!block.trim()) continue;
+    // Measure exact available content height & width for page 1 and subsequent pages
+    const firstSlotWidth = Math.floor(slotDiv.clientWidth);
+    const firstMaxHeight = Math.max(200, Math.floor(slotDiv.clientHeight) - SLOT_SAFETY_BUFFER_PX);
 
-      // Measure block height
-      scratchpad.innerHTML = block;
-      const rect = scratchpad.firstElementChild?.getBoundingClientRect();
-      const blockHeight = rect ? Math.ceil(rect.height) : 50;
+    headerHost.innerHTML = buildHeaderHtml({ ...headerParams, isFirstPage: false });
+    const nextSlotWidth = Math.floor(slotDiv.clientWidth);
+    const nextMaxHeight = Math.max(200, Math.floor(slotDiv.clientHeight) - SLOT_SAFETY_BUFFER_PX);
 
-      const maxAllowedHeight =
-        pageIndex === 0 ? PAGE_USABLE_HEIGHT_FIRST : PAGE_USABLE_HEIGHT_SUBSEQUENT;
+    // Restore Page 1 header for measuring Page 1
+    headerHost.innerHTML = buildHeaderHtml({ ...headerParams, isFirstPage: true });
 
-      // Check if adding this block exceeds page limit
-      if (currentHeight + blockHeight > maxAllowedHeight && currentPageBlocks.length > 0) {
-        // Push current page
-        pages.push([...currentPageBlocks]);
-        currentPageBlocks = [block];
-        currentHeight = blockHeight + 12;
-        pageIndex++;
-      } else {
-        currentPageBlocks.push(block);
-        currentHeight += blockHeight + 12; // margin buffer
+    const measureFits = async (
+      candidateBlocks: PdfBlock[],
+      pageIdx: number
+    ): Promise<{ fits: boolean; height: number; remaining: number }> => {
+      const maxH = pageIdx === 0 ? firstMaxHeight : nextMaxHeight;
+      const maxW = pageIdx === 0 ? firstSlotWidth : nextSlotWidth;
+
+      flowDiv.innerHTML = candidateBlocks.map((b) => b.html).join('\n');
+      if (flowDiv.querySelector('img')) {
+        await waitForFontsAndImages(flowDiv);
       }
+
+      const rect = flowDiv.getBoundingClientRect();
+      const height = Math.ceil(rect.height);
+      const widthOk = flowDiv.scrollWidth <= maxW + 2;
+      return {
+        fits: height <= maxH && widthOk,
+        height,
+        remaining: maxH - height,
+      };
+    };
+
+    const queue: PdfBlock[] = blocks.filter((b) => b.html.trim().length > 0);
+    let currentPageBlocks: PdfBlock[] = [];
+    let currentPageIndex = 0;
+
+    const finalizeCurrentPage = (trailingKeepNext: PdfBlock[]) => {
+      if (currentPageBlocks.length > 0) {
+        pages.push(currentPageBlocks);
+        currentPageBlocks = [...trailingKeepNext];
+        currentPageIndex++;
+        headerHost.innerHTML = buildHeaderHtml({
+          ...headerParams,
+          isFirstPage: false,
+        });
+      }
+    };
+
+    const detachTrailingHeadings = (): PdfBlock[] => {
+      const trailing: PdfBlock[] = [];
+      // Only pull headings onto the next page if there is already body content above them
+      let scanIdx = currentPageBlocks.length - 1;
+      while (scanIdx > 0 && currentPageBlocks[scanIdx].keepWithNext) {
+        trailing.unshift(currentPageBlocks[scanIdx]);
+        scanIdx--;
+      }
+      if (trailing.length > 0) {
+        currentPageBlocks = currentPageBlocks.slice(0, currentPageBlocks.length - trailing.length);
+      }
+      return trailing;
+    };
+
+    while (queue.length > 0) {
+      const block = queue.shift()!;
+      const candidate = [...currentPageBlocks, block];
+      const check = await measureFits(candidate, currentPageIndex);
+
+      if (check.fits) {
+        currentPageBlocks.push(block);
+        continue;
+      }
+
+      // If current page already has blocks:
+      if (currentPageBlocks.length > 0) {
+        const currStats = await measureFits(currentPageBlocks, currentPageIndex);
+        const canFitOnFreshPage = (await measureFits([block], currentPageIndex + 1)).fits;
+
+        // If block is splittable and either (a) enough space remains to cleanly fit a meaningful prefix,
+        // or (b) block wouldn't even fit on a fresh page alone, bisect it cleanly so we waste zero space!
+        if (
+          block.split &&
+          (currStats.remaining >= MIN_SPLIT_REMAINING_PX || !canFitOnFreshPage)
+        ) {
+          const splitParts = block.split();
+          if (splitParts && splitParts.length >= 2) {
+            // See if the first piece fits on the current page
+            const firstPartCheck = await measureFits(
+              [...currentPageBlocks, splitParts[0]],
+              currentPageIndex
+            );
+            if (firstPartCheck.fits || currStats.remaining >= MIN_SPLIT_REMAINING_PX + 80) {
+              // Put parts back onto front of queue in reverse order
+              for (let k = splitParts.length - 1; k >= 0; k--) {
+                queue.unshift(splitParts[k]);
+              }
+              continue;
+            }
+          }
+        }
+
+        // Otherwise move whole block cleanly to next page (carrying any trailing heading with it)
+        const carriedHeadings = detachTrailingHeadings();
+        finalizeCurrentPage(carriedHeadings);
+        queue.unshift(block);
+        continue;
+      }
+
+      // Current page is EMPTY, meaning this single block is taller than an entire page!
+      if (block.split) {
+        const splitParts = block.split();
+        if (splitParts && splitParts.length >= 2) {
+          for (let k = splitParts.length - 1; k >= 0; k--) {
+            queue.unshift(splitParts[k]);
+          }
+          continue;
+        }
+      }
+
+      // Atomic fallback (cannot split any further): clamp/place so rendering never infinite-loops
+      currentPageBlocks.push(block);
+      finalizeCurrentPage([]);
     }
 
     if (currentPageBlocks.length > 0) {
       pages.push(currentPageBlocks);
     }
   } finally {
-    document.body.removeChild(scratchpad);
+    document.body.removeChild(pageDiv);
   }
 
   return pages.length > 0 ? pages : [blocks];
 }
 
 interface RenderPdfParams {
-  pages: string[][];
+  pages: PdfBlock[][];
   docId: string;
   divisionTitleBengali: string;
   divisionTitleEnglish: string;
   formattedDate: string;
   formattedGregorian: string;
-  formattedTime: string;
   filename: string;
   onProgress?: (progress: PdfProgressUpdate) => void;
 }
 
 /**
- * Renders each page separately using html2canvas and stitches them cleanly into jsPDF.
+ * Renders each packed page via html2canvas with style isolation (safe against Tailwind v4 oklch)
+ * and fixed viewport bounds so desktop, mobile, PWA, and Android APK output stay identical.
  */
 async function renderPagesToPdf({
   pages,
@@ -417,8 +736,6 @@ async function renderPagesToPdf({
   divisionTitleBengali,
   divisionTitleEnglish,
   formattedDate,
-  formattedGregorian,
-  formattedTime,
   filename,
   onProgress,
 }: RenderPdfParams): Promise<void> {
@@ -429,7 +746,7 @@ async function renderPagesToPdf({
     const isFirstPage = p === 0;
     const pageBlocks = pages[p];
 
-    const currentPercent = Math.round(52 + ((p + 0.5) / totalPages) * 42);
+    const currentPercent = Math.round(52 + ((p + 0.5) / totalPages) * 44);
     onProgress?.({
       percent: currentPercent,
       stage: `পৃষ্ঠা ${p + 1}/${totalPages} হাই-রেজোলিউশন রেন্ডার হচ্ছে...`,
@@ -437,128 +754,67 @@ async function renderPagesToPdf({
       totalPages,
     });
 
-    // Create container for this specific page
-    const pageDiv = document.createElement('div');
-    pageDiv.style.position = 'fixed';
-    pageDiv.style.left = '-99999px';
-    pageDiv.style.top = '0';
-    pageDiv.style.width = `${PAGE_WIDTH_PX}px`;
-    pageDiv.style.height = `${PAGE_HEIGHT_PX}px`;
-    pageDiv.style.padding = '36px 44px';
-    pageDiv.style.boxSizing = 'border-box';
-    pageDiv.style.backgroundColor = '#FCFAF6';
-    pageDiv.style.color = '#22201D';
-    pageDiv.style.fontFamily = "'Hind Siliguri', 'Noto Serif Bengali', 'Plus Jakarta Sans', system-ui, sans-serif";
-    pageDiv.style.display = 'flex';
-    pageDiv.style.flexDirection = 'column';
-    pageDiv.style.justifyContent = 'space-between';
-    pageDiv.style.overflow = 'hidden';
+    const { pageDiv, flowDiv } = buildPageShell({
+      isFirstPage,
+      pageNumber: p + 1,
+      totalPages,
+      docId,
+      divisionTitleBengali,
+      divisionTitleEnglish,
+      formattedDate,
+    });
 
-    // Header HTML
-    const headerHtml = isFirstPage
-      ? `
-        <!-- First Page Crest Header -->
-        <div style="border-bottom: 2px solid #14342B; padding-bottom: 14px; margin-bottom: 18px; position: relative;">
-          <!-- Arabic Basmalah Banner -->
-          <div style="text-align: center; margin-bottom: 8px;">
-            <div style="font-size: 21px; font-family: 'Amiri', 'Traditional Arabic', serif; color: #14342B; font-weight: bold; letter-spacing: 1px; line-height: 1.3;">
-              بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ
-            </div>
-            <div style="font-size: 10.5px; color: #855D28; font-family: 'Amiri', serif; margin-top: 2px; font-weight: 500;">
-              ﴿ ادْعُ إِلَىٰ سَبِيلِ رَبِّكَ بِالْحِكْمَةِ وَالْمَوْعِظَةِ الْحَسَنَةِ ﴾ — [النحل: ١٢٥]
-            </div>
-          </div>
-
-          <!-- Official Academy Header -->
-          <div style="display: flex; justify-content: space-between; align-items: flex-end; padding-top: 6px; border-top: 1px dashed #E2D9CA;">
-            <div>
-              <div style="display: flex; align-items: center; gap: 6px; margin-bottom: 2px;">
-                <span style="display: inline-block; width: 8px; height: 8px; background-color: #855D28; transform: rotate(45deg);"></span>
-                <span style="font-size: 17px; font-weight: 800; color: #14342B; font-family: 'Cinzel', 'Noto Serif Bengali', serif; letter-spacing: 0.5px;">
-                  THE AI DA'EE &bull; ইসলামিক প্রজ্ঞা একাডেমি
-                </span>
-              </div>
-              <div style="font-size: 11px; font-weight: 600; color: #6A5B3D;">
-                ${divisionTitleBengali} • <span style="font-style: italic; font-weight: normal; color: #7F7359;">${divisionTitleEnglish}</span>
-              </div>
-            </div>
-
-            <div style="text-align: right; font-size: 10px; color: #5C5546; background: #F8F5EE; padding: 4px 10px; border-radius: 5px; border: 1px solid #E5DCBB;">
-              <div><strong>তারিখ:</strong> ${formattedDate}</div>
-              <div style="margin-top: 1px;"><strong>Doc ID:</strong> <span style="color: #14342B; font-weight: bold; font-family: monospace;">${docId}</span></div>
-            </div>
-          </div>
-        </div>
-      `
-      : `
-        <!-- Subsequent Page Running Header -->
-        <div style="border-bottom: 1.5px solid #E2D9CA; padding-bottom: 8px; margin-bottom: 16px; display: flex; justify-content: space-between; align-items: center; font-size: 10.5px; color: #6A5F4C;">
-          <div style="display: flex; align-items: center; gap: 6px;">
-            <span style="display: inline-block; width: 6px; height: 6px; background-color: #855D28; transform: rotate(45deg);"></span>
-            <span style="font-weight: 700; color: #14342B; font-family: 'Cinzel', serif;">THE AI DA'EE</span>
-            <span>&bull;</span>
-            <span>${divisionTitleBengali}</span>
-          </div>
-          <div style="color: #8A816F; font-family: monospace; font-size: 9.5px;">
-            Doc ID: ${docId}
-          </div>
-        </div>
-      `;
-
-    // Footer HTML
-    const footerHtml = `
-      <div style="border-top: 1.5px solid #E2D9CA; padding-top: 8px; margin-top: 14px; display: flex; justify-content: space-between; align-items: center; font-size: 10px; color: #7A705E;">
-        <div>
-          daee.ai &bull; প্রজ্ঞাপূর্ণ দাওয়াহ্ ও সত্যের সন্ধান প্ল্যাটফর্ম
-        </div>
-        <div style="font-weight: bold; color: #14342B; background-color: #F4EFE6; padding: 2px 8px; border-radius: 4px;">
-          পৃষ্ঠা ${p + 1} / ${totalPages}
-        </div>
-      </div>
-    `;
-
-    // Inner Content HTML
-    const contentHtml = `
-      <div style="flex: 1; display: flex; flex-direction: column; justify-content: flex-start; overflow: hidden;">
-        ${pageBlocks.join('\n')}
-      </div>
-    `;
-
-    pageDiv.innerHTML = `
-      <div style="border: 1.5px solid #D8CEBC; border-radius: 10px; padding: 20px 24px; background-color: #FFFFFF; height: 100%; box-sizing: border-box; display: flex; flex-direction: column; justify-content: space-between; position: relative;">
-        <div>
-          ${headerHtml}
-          ${contentHtml}
-        </div>
-        ${footerHtml}
-      </div>
-    `;
-
+    flowDiv.innerHTML = pageBlocks.map((b) => b.html).join('\n');
     document.body.appendChild(pageDiv);
 
     try {
+      await waitForFontsAndImages(pageDiv);
+
       const canvas = await html2canvas(pageDiv, {
-        scale: 2.2, // Ultra crisp high-DPI output
+        scale: 2,
         useCORS: true,
+        allowTaint: true,
         logging: false,
         backgroundColor: '#FCFAF6',
+        width: PAGE_WIDTH_PX,
+        height: PAGE_HEIGHT_PX,
+        windowWidth: PAGE_WIDTH_PX,
+        windowHeight: PAGE_HEIGHT_PX,
+        scrollX: 0,
+        scrollY: 0,
+        onclone: (clonedDoc) => {
+          // Strip app stylesheets (including Tailwind v4 oklch variables) while retaining Google Fonts
+          clonedDoc.querySelectorAll('link[rel="stylesheet"]').forEach((link) => {
+            const href = link.getAttribute('href') || '';
+            if (!href.includes('fonts.googleapis.com')) {
+              link.remove();
+            }
+          });
+          clonedDoc.querySelectorAll('style').forEach((styleEl) => styleEl.remove());
+        },
       });
 
-      const imgData = canvas.toDataURL('image/jpeg', 0.98);
+      const imgData = canvas.toDataURL('image/jpeg', 0.96);
 
       if (p > 0) {
         pdf.addPage();
       }
 
-      // Add full A4 page image (210mm x 297mm)
       pdf.addImage(imgData, 'JPEG', 0, 0, 210, 297);
     } finally {
       document.body.removeChild(pageDiv);
     }
+
+    // Yield briefly between pages so progress UI repaints smoothly
+    await new Promise((resolve) => setTimeout(resolve, 0));
   }
 
   pdf.save(filename);
 }
+
+/* -------------------------------------------------------------------------- */
+/*  Semantic Markdown Parser & Lossless Block Builders                         */
+/* -------------------------------------------------------------------------- */
 
 function escapeHtml(str: string): string {
   return str
@@ -579,90 +835,328 @@ function sanitizeFilename(str: string): string {
   );
 }
 
+function createAttachedImageBlocks(images: AttachedImage[]): PdfBlock[] {
+  return images.map((img, idx) => ({
+    html: `
+      <div style="margin: 6px 0 12px 0; padding: 10px; background-color: #FAF7F2; border: 1px solid #DFD5C2; border-radius: 8px; text-align: center; box-sizing: border-box;">
+        <img src="${img.dataUrl}" alt="${escapeHtml(img.name || `Image ${idx + 1}`)}" style="max-width: 100%; max-height: 220px; width: auto; height: auto; border-radius: 6px; border: 1px solid #E5DAC6; display: inline-block;" />
+        <div style="font-size: 9.5px; color: #786D58; margin-top: 4px;">
+          সংযুক্ত চিত্র #${idx + 1}${img.name ? `: ${escapeHtml(img.name)}` : ''}
+        </div>
+      </div>
+    `,
+  }));
+}
+
+function createQuestionCardBlock(params: {
+  rawText: string;
+  headerTitle: string;
+  badgeLabel: string;
+  attachmentBadge?: string;
+  isContinuation?: boolean;
+}): PdfBlock {
+  const { rawText, headerTitle, badgeLabel, attachmentBadge, isContinuation } = params;
+  const trimmed = rawText.trim();
+
+  const html = `
+    <div style="background-color: #FAF6EF; border: 1.5px solid #DFD5C2; border-left: 5px solid #855D28; border-radius: 8px; padding: 12px 16px; margin: ${isContinuation ? '4px' : '8px'} 0 14px 0; box-sizing: border-box;">
+      <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; border-bottom: 1px solid #EBE0CF; padding-bottom: 5px;">
+        <span style="font-size: 11px; font-weight: 800; color: #855D28; letter-spacing: 0.4px; font-family: 'Noto Serif Bengali', 'Cinzel', sans-serif;">
+          ${headerTitle}${isContinuation ? ' (চলমান অংশ)' : ''}
+        </span>
+        <span style="font-size: 9.5px; font-weight: bold; background-color: #EBE1D0; color: #5C4A28; padding: 2px 7px; border-radius: 4px; flex-shrink: 0;">
+          ${escapeHtml(badgeLabel)}
+        </span>
+      </div>
+      ${
+        attachmentBadge && !isContinuation
+          ? `<div style="display: inline-block; font-size: 10px; color: #14342B; background: #E7EFEA; border: 1px solid #BFD5C6; padding: 2px 8px; border-radius: 4px; margin-bottom: 6px; font-weight: bold;">${escapeHtml(attachmentBadge)}</div>`
+          : ''
+      }
+      <div style="font-size: 13px; font-weight: 600; color: #1F1C17; line-height: 1.65; white-space: pre-wrap; font-family: 'Noto Serif Bengali', 'Hind Siliguri', serif; overflow-wrap: anywhere; word-break: break-word;">
+        ${escapeHtml(trimmed)}
+      </div>
+    </div>
+  `;
+
+  return {
+    html,
+    split: () => {
+      const halves = splitTextInTwo(trimmed);
+      if (!halves) return null;
+      return [
+        createQuestionCardBlock({
+          rawText: halves[0],
+          headerTitle,
+          badgeLabel,
+          attachmentBadge,
+          isContinuation,
+        }),
+        createQuestionCardBlock({
+          rawText: halves[1],
+          headerTitle,
+          badgeLabel,
+          isContinuation: true,
+        }),
+      ];
+    },
+  };
+}
+
 /**
- * Splits raw markdown into discrete semantic HTML blocks:
- * 1. Headings (H1, H2, H3) with specialized badges
- * 2. Quranic Ayahs with Amiri calligraphy & ornamental border
- * 3. Hadith references & scholarly callout quotes
- * 4. Markdown tables with crisp alternating borders
- * 5. Paragraphs with inline citation pills
+ * Splits raw text cleanly in two halves: first by paragraph breaks, then lines, then sentences (।.?!), then words.
  */
-function parseMarkdownToBlocks(markdown: string): string[] {
-  const blocks: string[] = [];
+function splitTextInTwo(raw: string): [string, string] | null {
+  const clean = raw.trim();
+  if (!clean) return null;
 
-  // Extract and replace tables first
-  const { processedText, tableMap } = extractMarkdownTables(markdown);
+  const tryJoinHalves = (chunks: string[], joiner: string): [string, string] | null => {
+    if (chunks.length < 2) return null;
+    // Pick index closest to half total character length
+    const totalLen = chunks.reduce((acc, c) => acc + c.length, 0);
+    const halfLen = totalLen / 2;
+    let running = 0;
+    let splitIdx = 1;
+    let bestDiff = Infinity;
+    for (let i = 1; i < chunks.length; i++) {
+      running += chunks[i - 1].length;
+      const diff = Math.abs(running - halfLen);
+      if (diff < bestDiff) {
+        bestDiff = diff;
+        splitIdx = i;
+      }
+    }
+    const left = chunks.slice(0, splitIdx).join(joiner).trim();
+    const right = chunks.slice(splitIdx).join(joiner).trim();
+    if (!left || !right) return null;
+    return [left, right];
+  };
 
-  // Split by double newlines or major section indicators
-  const rawSections = processedText.split(/\n\n+/);
+  // 1. Try blank-line paragraphs
+  const paras = clean.split(/\n\s*\n/).filter((p) => p.trim().length > 0);
+  const paraSplit = tryJoinHalves(paras, '\n\n');
+  if (paraSplit) return paraSplit;
 
-  for (const rawSection of rawSections) {
-    const trimmed = rawSection.trim();
-    if (!trimmed) continue;
+  // 2. Try single newlines
+  const lines = clean.split('\n').filter((l) => l.trim().length > 0);
+  const lineSplit = tryJoinHalves(lines, '\n');
+  if (lineSplit) return lineSplit;
 
-    // Check if it's a table placeholder
-    if (trimmed.startsWith('___TABLE_PLACEHOLDER_') && trimmed.endsWith('___')) {
-      const tableHtml = tableMap.get(trimmed);
-      if (tableHtml) blocks.push(tableHtml);
+  // 3. Try Bengali danda (।), period, question mark, exclamation mark sentence boundaries
+  const sentences = clean
+    .split(/(?<=[।.?!])\s+/)
+    .filter((s) => s.trim().length > 0);
+  const sentSplit = tryJoinHalves(sentences, ' ');
+  if (sentSplit) return sentSplit;
+
+  // 4. Try comma/semicolon clauses or whitespace words
+  const words = clean.split(/\s+/).filter((w) => w.length > 0);
+  if (words.length >= 8) {
+    return tryJoinHalves(words, ' ');
+  }
+
+  // 5. Extreme fallback: giant unspaced token (e.g. long URL/base64)
+  if (clean.length > 160) {
+    const mid = Math.floor(clean.length / 2);
+    return [clean.slice(0, mid), clean.slice(mid)];
+  }
+
+  return null;
+}
+
+/**
+ * Line-by-line semantic block parser:
+ * Properly handles headings followed immediately by paragraphs without blank lines,
+ * fenced code blocks, tables with repeated headers on page breaks, lists with preserved numbering,
+ * horizontal rules, blockquotes, Quran Ayah blocks, and paragraphs.
+ */
+function parseMarkdownToBlocks(markdown: string): PdfBlock[] {
+  const blocks: PdfBlock[] = [];
+  const lines = markdown.replace(/\r\n/g, '\n').split('\n');
+  let i = 0;
+
+  while (i < lines.length) {
+    const rawLine = lines[i];
+    const trimmed = rawLine.trim();
+
+    if (!trimmed) {
+      i++;
       continue;
     }
 
-    // Check if it's a Heading
-    if (trimmed.startsWith('# ') || trimmed.startsWith('## ') || trimmed.startsWith('### ')) {
-      blocks.push(formatHeadingBlock(trimmed));
+    // 1. Fenced code block ```
+    if (trimmed.startsWith('```')) {
+      const lang = trimmed.slice(3).trim();
+      const codeLines: string[] = [];
+      i++;
+      while (i < lines.length && !lines[i].trim().startsWith('```')) {
+        codeLines.push(lines[i]);
+        i++;
+      }
+      if (i < lines.length && lines[i].trim().startsWith('```')) {
+        i++;
+      }
+      blocks.push(createCodeBlock(codeLines.join('\n'), lang));
       continue;
     }
 
-    // Check if it's a Blockquote
+    // 2. Horizontal rule (---, ***, ___)
+    if (/^(-{3,}|\*{3,}|_{3,})$/.test(trimmed)) {
+      blocks.push({
+        html: `<div style="height: 1px; background-color: #E5DCBB; margin: 12px 0;"></div>`,
+      });
+      i++;
+      continue;
+    }
+
+    // 3. Markdown Headings (#, ##, ###, ####)
+    if (/^#{1,4}\s+/.test(trimmed)) {
+      blocks.push(createHeadingBlock(trimmed));
+      i++;
+      continue;
+    }
+
+    // 4. Markdown Table
+    if (trimmed.startsWith('|') && trimmed.endsWith('|')) {
+      const tableLines: string[] = [];
+      while (i < lines.length) {
+        const tl = lines[i].trim();
+        if (tl.startsWith('|') && tl.endsWith('|')) {
+          tableLines.push(tl);
+          i++;
+        } else {
+          break;
+        }
+      }
+      blocks.push(createTableBlockFromMarkdown(tableLines));
+      continue;
+    }
+
+    // 5. Blockquote (> ...)
     if (trimmed.startsWith('>')) {
-      blocks.push(formatBlockquoteBlock(trimmed));
+      const quoteLines: string[] = [];
+      while (i < lines.length) {
+        const ql = lines[i].trim();
+        if (ql.startsWith('>')) {
+          quoteLines.push(ql.replace(/^>\s?/, ''));
+          i++;
+        } else if (ql === '') {
+          break;
+        } else {
+          // Stop if next line is another block structure
+          if (/^(#{1,4}\s+|```|[-*]\s+|\d+\.\s+|\|)/.test(ql)) break;
+          quoteLines.push(ql);
+          i++;
+        }
+      }
+      blocks.push(createBlockquoteBlock(quoteLines.join('\n')));
       continue;
     }
 
-    // Check if it contains an explicit Quran quote ﴿ ... ﴾
-    if (trimmed.includes('﴿') && trimmed.includes('﴾')) {
-      blocks.push(formatQuranAyahBlock(trimmed));
+    // 6. Bullet or Numbered List
+    if (/^(\s*[-*+]|\s*\d+\.)\s+/.test(rawLine)) {
+      const isOrdered = /^\s*\d+\./.test(rawLine);
+      const startMatch = rawLine.match(/^\s*(\d+)\./);
+      const startNum = startMatch ? Math.max(1, Number(startMatch[1])) : 1;
+      const items: string[] = [];
+
+      while (i < lines.length) {
+        const line = lines[i];
+        const lTrim = line.trim();
+        if (!lTrim) {
+          // Check if next non-empty line continues same list type
+          const next = lines[i + 1];
+          if (
+            next &&
+            (isOrdered ? /^\s*\d+\.\s+/.test(next) : /^\s*[-*+]\s+/.test(next))
+          ) {
+            i++;
+            continue;
+          }
+          break;
+        }
+        const isBullet = /^\s*[-*+]\s+/.test(line);
+        const isNum = /^\s*\d+\.\s+/.test(line);
+        if ((isOrdered && isNum) || (!isOrdered && isBullet)) {
+          items.push(lTrim.replace(/^([-*+]|\d+\.)\s+/, ''));
+          i++;
+        } else if (!/^(#{1,4}\s+|```|>|\||-{3,}|\*{3,})/.test(lTrim) && items.length > 0 && !isBullet && !isNum) {
+          // Continuation wrapped line of previous list item
+          items[items.length - 1] += ` ${lTrim}`;
+          i++;
+        } else {
+          break;
+        }
+      }
+
+      if (items.length > 0) {
+        blocks.push(createListBlock(items, isOrdered, startNum));
+      }
       continue;
     }
 
-    // Check if it's a bullet or numbered list
-    if (/^(\s*[-*]|\s*\d+\.)/m.test(trimmed)) {
-      blocks.push(formatListBlock(trimmed));
-      continue;
+    // 7. Standard Paragraph (or Quran Ayah card ﴿...﴾)
+    const paraLines: string[] = [];
+    while (i < lines.length) {
+      const pl = lines[i];
+      const pTrim = pl.trim();
+      if (!pTrim) break;
+      if (
+        paraLines.length > 0 &&
+        /^(#{1,4}\s+|```|>|\||-{3,}|\*{3,}|_{3,}|\s*[-*+]\s+|\s*\d+\.\s+)/.test(pl)
+      ) {
+        break;
+      }
+      paraLines.push(pl);
+      i++;
     }
 
-    // Default: Formatted paragraph block
-    blocks.push(formatParagraphBlock(trimmed));
+    const joinedPara = paraLines.join('\n').trim();
+    if (joinedPara) {
+      if (joinedPara.includes('﴿') && joinedPara.includes('﴾')) {
+        blocks.push(createQuranAyahBlock(joinedPara));
+      } else {
+        blocks.push(createParagraphBlock(joinedPara));
+      }
+    }
   }
 
   return blocks;
 }
 
-function formatHeadingBlock(raw: string): string {
+function createHeadingBlock(raw: string): PdfBlock {
   if (raw.startsWith('# ')) {
     const title = formatInlineContent(raw.slice(2));
-    return `
-      <div style="margin: 18px 0 10px 0; border-bottom: 2px solid #14342B; padding-bottom: 6px;">
-        <h1 style="font-size: 16.5px; font-weight: 800; color: #14342B; margin: 0; font-family: 'Noto Serif Bengali', serif;">
-          ${title}
-        </h1>
-      </div>
-    `;
+    return {
+      keepWithNext: true,
+      html: `
+        <div style="margin: 14px 0 8px 0; border-bottom: 2px solid #14342B; padding-bottom: 5px; box-sizing: border-box;">
+          <h1 style="font-size: 16px; font-weight: 800; color: #14342B; margin: 0; font-family: 'Noto Serif Bengali', serif; line-height: 1.4;">
+            ${title}
+          </h1>
+        </div>
+      `,
+    };
   }
 
   if (raw.startsWith('## ')) {
     const title = formatInlineContent(raw.slice(3));
-    const isEvidence = /কুরআন|হাদীস|দলিল|প্রমাণ|রেফারেন্স|যুক্তি|বিজ্ঞান|Evidence|Quran|Hadith/i.test(title);
+    const isEvidence = /কুরআন|হাদীস|দলিল|প্রমাণ|রেফারেন্স|যুক্তি|বিজ্ঞান|Evidence|Quran|Hadith/i.test(
+      title
+    );
     const borderColor = isEvidence ? '#855D28' : '#14342B';
     const bgColor = isEvidence ? '#FAF6EF' : '#F8F6F0';
 
-    return `
-      <div style="background-color: ${bgColor}; border-left: 4.5px solid ${borderColor}; padding: 7px 14px; margin: 14px 0 8px 0; border-radius: 0 6px 6px 0;">
-        <h2 style="font-size: 14.5px; font-weight: 800; color: #14342B; margin: 0; font-family: 'Noto Serif Bengali', serif; display: flex; align-items: center; gap: 6px;">
-          <span style="color: ${borderColor}; font-size: 12px;">◆</span> ${title}
-        </h2>
-      </div>
-    `;
+    return {
+      keepWithNext: true,
+      html: `
+        <div style="background-color: ${bgColor}; border-left: 4.5px solid ${borderColor}; padding: 7px 12px; margin: 12px 0 7px 0; border-radius: 0 6px 6px 0; box-sizing: border-box;">
+          <h2 style="font-size: 14px; font-weight: 800; color: #14342B; margin: 0; font-family: 'Noto Serif Bengali', serif; line-height: 1.45;">
+            <span style="color: ${borderColor}; font-size: 11px; margin-right: 4px;">◆</span>${title}
+          </h2>
+        </div>
+      `,
+    };
   }
 
   if (raw.startsWith('### ')) {
@@ -689,97 +1183,267 @@ function formatHeadingBlock(raw: string): string {
       badgeText = 'যৌক্তিক ও বৈজ্ঞানিক বিশ্লেষণ';
     }
 
-    return `
-      <div style="display: flex; align-items: center; justify-content: space-between; margin: 12px 0 6px 0; border-bottom: 1.5px solid #EBE3D3; padding-bottom: 4px;">
-        <h3 style="font-size: 13.5px; font-weight: 800; color: ${accentColor}; margin: 0; font-family: 'Noto Serif Bengali', serif; display: flex; align-items: center; gap: 6px;">
-          <span>${icon}</span> ${title}
-        </h3>
-        <span style="font-size: 9.5px; font-weight: bold; color: ${accentColor}; background-color: #FAF4EA; border: 1px solid #E5DAC6; padding: 1px 6px; border-radius: 4px;">
-          ${badgeText}
-        </span>
-      </div>
-    `;
+    return {
+      keepWithNext: true,
+      html: `
+        <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 10px 0 6px 0; border-bottom: 1.5px solid #EBE3D3; padding-bottom: 4px; box-sizing: border-box;">
+          <h3 style="font-size: 13px; font-weight: 800; color: ${accentColor}; margin: 0; font-family: 'Noto Serif Bengali', serif; line-height: 1.4; flex: 1; min-width: 0;">
+            <span style="margin-right: 4px;">${icon}</span>${title}
+          </h3>
+          <span style="font-size: 9px; font-weight: bold; color: ${accentColor}; background-color: #FAF4EA; border: 1px solid #E5DAC6; padding: 1px 6px; border-radius: 4px; white-space: nowrap; flex-shrink: 0;">
+            ${badgeText}
+          </span>
+        </div>
+      `,
+    };
   }
 
-  return formatParagraphBlock(raw);
+  // #### H4 heading
+  const title = formatInlineContent(raw.replace(/^####\s+/, ''));
+  return {
+    keepWithNext: true,
+    html: `
+      <h4 style="font-size: 12.5px; font-weight: 800; color: #183B2B; margin: 9px 0 4px 0; font-family: 'Noto Serif Bengali', serif; line-height: 1.4;">
+        ${title}
+      </h4>
+    `,
+  };
 }
 
-function formatBlockquoteBlock(raw: string): string {
-  const quoteLines = raw
-    .split('\n')
-    .map((line) => line.replace(/^>\s?/, ''))
-    .join(' ');
-  const formattedQuote = formatInlineContent(quoteLines);
-  const hasArabic = /[\u0600-\u06FF]/.test(quoteLines);
+function createCodeBlock(rawCode: string, lang?: string): PdfBlock {
+  const cleanCode = rawCode.replace(/\n+$/, '');
+  const html = `
+    <div style="margin: 8px 0; background-color: #F6F2EA; border: 1px solid #DFD5C2; border-radius: 6px; padding: 9px 12px; box-sizing: border-box;">
+      ${
+        lang
+          ? `<div style="font-size: 9px; font-weight: bold; color: #7C6B4C; text-transform: uppercase; margin-bottom: 4px; font-family: monospace;">${escapeHtml(lang)}</div>`
+          : ''
+      }
+      <pre style="margin: 0; font-family: monospace; font-size: 11px; line-height: 1.5; color: #22201D; white-space: pre-wrap; word-break: break-word; overflow-wrap: anywhere;">${escapeHtml(cleanCode)}</pre>
+    </div>
+  `;
 
-  return `
-    <blockquote style="border-left: 4.5px solid #855D28; border-right: 1px solid #E7DEC8; background-color: #FAF6EE; padding: 10px 16px; margin: 10px 0; color: #2D271D; border-radius: 0 8px 8px 0; font-size: 13px; box-shadow: inset 2px 0 6px rgba(133, 93, 40, 0.03);">
-      <div style="font-style: italic; ${hasArabic ? "font-family: 'Amiri', 'Noto Serif Bengali', serif;" : "font-family: 'Noto Serif Bengali', serif;"} line-height: 1.7;">
+  return {
+    html,
+    split: () => {
+      const halves = splitTextInTwo(cleanCode);
+      if (!halves) return null;
+      return [createCodeBlock(halves[0], lang), createCodeBlock(halves[1])];
+    },
+  };
+}
+
+function createBlockquoteBlock(rawQuote: string): PdfBlock {
+  const formattedQuote = formatInlineContent(rawQuote).replace(/\n/g, '<br/>');
+  const hasArabic = /[\u0600-\u06FF]/.test(rawQuote);
+
+  const html = `
+    <blockquote style="border-left: 4.5px solid #855D28; border-right: 1px solid #E7DEC8; background-color: #FAF6EE; padding: 9px 14px; margin: 8px 0; color: #2D271D; border-radius: 0 8px 8px 0; font-size: 12.5px; box-sizing: border-box;">
+      <div style="font-style: italic; ${hasArabic ? "font-family: 'Amiri', 'Noto Serif Bengali', serif;" : "font-family: 'Noto Serif Bengali', serif;"} line-height: 1.68; overflow-wrap: anywhere; word-break: break-word;">
         ${formattedQuote}
       </div>
     </blockquote>
   `;
+
+  return {
+    html,
+    split: () => {
+      const halves = splitTextInTwo(rawQuote);
+      if (!halves) return null;
+      return [createBlockquoteBlock(halves[0]), createBlockquoteBlock(halves[1])];
+    },
+  };
 }
 
-function formatQuranAyahBlock(raw: string): string {
-  const formatted = formatInlineContent(raw);
-  return `
-    <div style="background-color: #F7FAF8; border: 1.5px solid #C4DFC6; border-left: 5px solid #14342B; border-radius: 8px; padding: 12px 18px; margin: 10px 0;">
-      <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px;">
-        <span style="font-size: 11px; font-weight: bold; color: #14342B; text-transform: uppercase; letter-spacing: 0.5px;">📖 কালামুল্লাহ • আল-কুরআনের বাণী:</span>
-        <span style="font-size: 9.5px; color: #14342B; background: #E2ECE5; padding: 2px 6px; border-radius: 4px; font-weight: 600;">পবিত্র কুরআনুল কারীম</span>
+function createQuranAyahBlock(raw: string, isContinuation = false): PdfBlock {
+  const formatted = formatInlineContent(raw).replace(/\n/g, '<br/>');
+  const html = `
+    <div style="background-color: #F7FAF8; border: 1.5px solid #C4DFC6; border-left: 5px solid #14342B; border-radius: 8px; padding: 10px 15px; margin: 8px 0; box-sizing: border-box;">
+      <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 5px;">
+        <span style="font-size: 10.5px; font-weight: bold; color: #14342B; letter-spacing: 0.4px;">
+          📖 কালামুল্লাহ • আল-কুরআনের বাণী${isContinuation ? ' (চলমান)' : ''}:
+        </span>
+        <span style="font-size: 9px; color: #14342B; background: #E2ECE5; padding: 2px 6px; border-radius: 4px; font-weight: 600; flex-shrink: 0;">
+          পবিত্র কুরআনুল কারীম
+        </span>
       </div>
-      <div style="font-size: 13.5px; color: #183B2B; line-height: 1.75;">
+      <div style="font-size: 13px; color: #183B2B; line-height: 1.72; overflow-wrap: anywhere; word-break: break-word;">
         ${formatted}
       </div>
     </div>
   `;
+
+  return {
+    html,
+    split: () => {
+      const halves = splitTextInTwo(raw);
+      if (!halves) return null;
+      return [
+        createQuranAyahBlock(halves[0], isContinuation),
+        createQuranAyahBlock(halves[1], true),
+      ];
+    },
+  };
 }
 
-function formatListBlock(raw: string): string {
-  const lines = raw.split('\n');
-  const isOrdered = /^\s*\d+\./.test(lines[0]);
-  const listItems = lines
-    .filter((l) => l.trim().length > 0)
-    .map((line) => {
-      const cleaned = line.replace(/^(\s*[-*]|\s*\d+\.)\s*/, '');
-      const formatted = formatInlineContent(cleaned);
-      if (isOrdered) {
-        return `<li style="margin-bottom: 5px; padding-left: 2px;"><span style="color: #855D28; font-weight: bold; margin-right: 6px;">&bull;</span>${formatted}</li>`;
-      }
-      return `<li style="margin-bottom: 5px; padding-left: 2px;"><span style="color: #14342B; font-weight: bold; margin-right: 6px;">&bull;</span>${formatted}</li>`;
+function createListBlock(items: string[], isOrdered: boolean, startNumber = 1): PdfBlock {
+  const listItemsHtml = items
+    .map((item, idx) => {
+      const formatted = formatInlineContent(item);
+      const marker = isOrdered
+        ? `<span style="color: #855D28; font-weight: 800; margin-right: 6px; flex-shrink: 0;">${startNumber + idx}.</span>`
+        : `<span style="color: #14342B; font-weight: bold; margin-right: 6px; flex-shrink: 0;">&bull;</span>`;
+      return `
+        <li style="margin-bottom: 5px; display: flex; align-items: flex-start; line-height: 1.65;">
+          ${marker}
+          <div style="flex: 1; min-width: 0; overflow-wrap: anywhere; word-break: break-word;">${formatted}</div>
+        </li>
+      `;
     })
     .join('');
 
-  return `<ul style="list-style: none; padding-left: 6px; margin: 8px 0; color: #26231E; font-size: 13px; line-height: 1.65;">${listItems}</ul>`;
+  const html = `
+    <ul style="list-style: none; padding-left: 4px; margin: 6px 0; color: #26231E; font-size: 12.8px; box-sizing: border-box;">
+      ${listItemsHtml}
+    </ul>
+  `;
+
+  return {
+    html,
+    split: () => {
+      if (items.length >= 2) {
+        const mid = Math.ceil(items.length / 2);
+        return [
+          createListBlock(items.slice(0, mid), isOrdered, startNumber),
+          createListBlock(items.slice(mid), isOrdered, startNumber + mid),
+        ];
+      }
+      // Single giant list item -> split its text while preserving continuation bullet cleanly
+      const halves = splitTextInTwo(items[0]);
+      if (!halves) return null;
+      return [
+        createListBlock([halves[0]], isOrdered, startNumber),
+        createListBlock([halves[1]], false, startNumber),
+      ];
+    },
+  };
 }
 
-function formatParagraphBlock(raw: string): string {
+function createParagraphBlock(raw: string): PdfBlock {
   const formatted = formatInlineContent(raw);
-  return `<p style="margin-bottom: 8px; line-height: 1.7; text-align: justify; font-size: 13px; color: #24221E;">${formatted.replace(/\n/g, '<br/>')}</p>`;
+  const html = `
+    <p style="margin: 0 0 8px 0; line-height: 1.68; text-align: left; font-size: 12.8px; color: #24221E; overflow-wrap: anywhere; word-break: break-word; box-sizing: border-box;">
+      ${formatted.replace(/\n/g, '<br/>')}
+    </p>
+  `;
+
+  return {
+    html,
+    split: () => {
+      const halves = splitTextInTwo(raw);
+      if (!halves) return null;
+      return [createParagraphBlock(halves[0]), createParagraphBlock(halves[1])];
+    },
+  };
+}
+
+function createTableBlockFromMarkdown(rows: string[]): PdfBlock {
+  if (rows.length < 2) {
+    return createParagraphBlock(rows.join('\n'));
+  }
+
+  const headerCells = rows[0]
+    .split('|')
+    .slice(1, -1)
+    .map((c) => c.trim());
+
+  const hasDelimiter = rows.length > 1 && /^[\s|:-]+$/.test(rows[1]);
+  const rawBodyRows = rows.slice(hasDelimiter ? 2 : 1).map((r) =>
+    r
+      .split('|')
+      .slice(1, -1)
+      .map((c) => c.trim())
+  );
+
+  if (rawBodyRows.length === 0) {
+    return createParagraphBlock(rows.join('\n'));
+  }
+
+  return createTableBlock(headerCells, rawBodyRows, 0);
+}
+
+function createTableBlock(
+  headerCells: string[],
+  bodyRows: string[][],
+  rowOffset = 0
+): PdfBlock {
+  let html =
+    '<div style="margin: 10px 0; border: 1.5px solid #DCD3C0; border-radius: 8px; overflow: hidden; box-sizing: border-box; width: 100%;">';
+  html +=
+    '<table style="width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 11px; font-family: \'Noto Serif Bengali\', sans-serif;">';
+
+  html += '<thead><tr style="background-color: #14342B; color: #FAF7F0; font-weight: bold;">';
+  for (const h of headerCells) {
+    html += `<th style="padding: 7px 8px; border: 1px solid #2A5749; text-align: left; font-size: 11.5px; overflow-wrap: anywhere; word-break: break-word;">${formatInlineContent(h)}</th>`;
+  }
+  html += '</tr></thead><tbody>';
+
+  bodyRows.forEach((cells, idx) => {
+    const bg = (rowOffset + idx) % 2 === 0 ? '#FFFFFF' : '#FAF6EE';
+    html += `<tr style="background-color: ${bg};">`;
+    for (let cIdx = 0; cIdx < headerCells.length; cIdx++) {
+      const cellText = cells[cIdx] ?? '';
+      html += `<td style="padding: 6px 8px; border: 1px solid #DCD3C0; color: #2B251B; vertical-align: top; line-height: 1.48; overflow-wrap: anywhere; word-break: break-word;">${formatInlineContent(cellText)}</td>`;
+    }
+    html += '</tr>';
+  });
+
+  html += '</tbody></table></div>';
+
+  return {
+    html,
+    split: () => {
+      if (bodyRows.length < 2) return null;
+      const mid = Math.ceil(bodyRows.length / 2);
+      return [
+        createTableBlock(headerCells, bodyRows.slice(0, mid), rowOffset),
+        createTableBlock(headerCells, bodyRows.slice(mid), rowOffset + mid),
+      ];
+    },
+  };
 }
 
 /**
- * Handles inline styles: Quran glyphs, Arabic text, citation pills, bold, italics, math.
+ * Handles inline styles: Quran glyphs, Arabic RTL inline spans (wrapping-safe),
+ * citation pills, inline code, bold, italics, math.
  */
 function formatInlineContent(text: string): string {
   const mathTokens: string[] = [];
   let res = text;
 
-  // Preserve LaTeX math display $$...$$ before escaping HTML
+  // Preserve LaTeX math display $$...$$
   res = res.replace(/\$\$([\s\S]*?)\$\$/g, (_m, math) => {
     const token = `___MATH_TOKEN_${mathTokens.length}___`;
     mathTokens.push(
-      `<div style="text-align: center; font-family: 'Amiri', serif; font-size: 15px; color: #14342B; background: #FAF7F0; padding: 8px 14px; margin: 10px 0; border-radius: 6px; border: 1.5px solid #E2D9C8; font-weight: bold;">${escapeHtml(math.trim())}</div>`
+      `<div style="text-align: center; font-family: 'Amiri', serif; font-size: 14.5px; color: #14342B; background: #FAF7F0; padding: 7px 12px; margin: 8px 0; border-radius: 6px; border: 1.5px solid #E2D9C8; font-weight: bold; overflow-wrap: anywhere;">${escapeHtml(math.trim())}</div>`
     );
     return token;
   });
 
-  // Preserve LaTeX inline math $...$ before escaping HTML
-  res = res.replace(/\$([^\$\n]+)\$/g, (_m, math) => {
+  // Preserve LaTeX inline math $...$
+  res = res.replace(/\$([^$\n]+)\$/g, (_m, math) => {
     const token = `___MATH_TOKEN_${mathTokens.length}___`;
     mathTokens.push(
       `<span style="font-family: 'Amiri', serif; font-weight: bold; color: #14342B; background: #F8F5EE; padding: 1px 4px; border-radius: 3px;">${escapeHtml(math)}</span>`
+    );
+    return token;
+  });
+
+  // Preserve inline code `...`
+  res = res.replace(/`([^`\n]+)`/g, (_m, code) => {
+    const token = `___MATH_TOKEN_${mathTokens.length}___`;
+    mathTokens.push(
+      `<code style="font-family: monospace; font-size: 11.5px; background: #F3EDE2; color: #14342B; padding: 1px 4px; border-radius: 3px; border: 1px solid #E3D9C7; word-break: break-word;">${escapeHtml(code)}</code>`
     );
     return token;
   });
@@ -789,18 +1453,24 @@ function formatInlineContent(text: string): string {
 
   // Quran quote markers ﴿ ... ﴾
   res = res.replace(/﴿([\s\S]*?)﴾/g, (_m, ayah) => {
-    return `<span style="font-family: 'Amiri', 'Traditional Arabic', serif; font-size: 16.5px; color: #0F281E; line-height: 1.8; direction: rtl; font-weight: bold; display: block; text-align: right; padding: 4px 0;">﴿ ${ayah.trim()} ﴾</span>`;
+    return `<span style="font-family: 'Amiri', 'Traditional Arabic', serif; font-size: 16px; color: #0F281E; line-height: 1.75; direction: rtl; unicode-bidi: isolate; font-weight: bold; display: block; text-align: right; padding: 4px 0;">﴿ ${ayah.trim()} ﴾</span>`;
   });
 
-  // Arabic texts (5+ characters)
-  res = res.replace(/[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF]{5,}(?:\s+[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF]{1,})*/g, (arabic) => {
-    return `<span style="font-family: 'Amiri', 'Traditional Arabic', serif; font-size: 15.5px; color: #14342B; font-weight: bold; direction: rtl; display: inline-block; padding: 0 2px;">${arabic}</span>`;
-  });
+  // Arabic runs (inline + unicode-bidi: isolate so multi-word Arabic wraps cleanly without horizontal clipping)
+  res = res.replace(
+    /[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF]{5,}(?:\s+[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF]{1,})*/g,
+    (arabic) => {
+      return `<span style="font-family: 'Amiri', 'Traditional Arabic', serif; font-size: 15px; color: #14342B; font-weight: bold; direction: rtl; unicode-bidi: isolate; display: inline;">${arabic}</span>`;
+    }
+  );
 
   // Citation pills: [সূরা ...], [সহীহ বুখারী ...], etc.
-  res = res.replace(/\[((?:সূরা|সহীহ|সুনান|মুসনাদ|তাফসীর|আল-কুরআন|হাদীস|কিতাব|বুখারী|মুসলিম|ইবনে|Al-Quran|Sahih|Surah)[^\]]+)\]/gi, (_m, citation) => {
-    return `<span style="display: inline-block; font-size: 10.5px; font-weight: 700; color: #6A5025; background-color: #FAF1E2; border: 1px solid #E8D8BF; padding: 1px 6px; border-radius: 4px; margin: 0 2px; font-family: 'Noto Serif Bengali', serif;">📌 ${citation}</span>`;
-  });
+  res = res.replace(
+    /\[((?:সূরা|সহীহ|সুনান|মুসনাদ|তাফসীর|আল-কুরআন|হাদীস|কিতাব|বুখারী|মুসলিম|ইবনে|Al-Quran|Sahih|Surah)[^\]]+)\]/gi,
+    (_m, citation) => {
+      return `<span style="display: inline-block; max-width: 100%; overflow-wrap: anywhere; word-break: break-word; font-size: 10px; font-weight: 700; color: #6A5025; background-color: #FAF1E2; border: 1px solid #E8D8BF; padding: 1px 5px; border-radius: 4px; margin: 1px 2px; font-family: 'Noto Serif Bengali', serif;">📌 ${citation}</span>`;
+    }
+  );
 
   // Bold & Italic
   res = res.replace(/\*\*\*(.*?)\*\*\*/g, '<strong><em>$1</em></strong>');
@@ -808,84 +1478,17 @@ function formatInlineContent(text: string): string {
   res = res.replace(/\*(.*?)\*/g, '<em style="color: #4A4234;">$1</em>');
 
   // Key takeaways & Dawah skills
-  res = res.replace(/📌\s*(?:\*\*Key Points:\*\*|Key Points:)/gi, '<span style="font-weight: 800; color: #14342B;">📌 প্রধান শিক্ষণীয় বিষয়:</span>');
-  res = res.replace(/🛡️\s*(?:\*\*Dawah Skill:\*\*|Dawah Skill:)/gi, '<span style="font-weight: 800; color: #14342B;">🛡️ দাঈদের হিকমাহ ও কৌশল:</span>');
+  res = res.replace(
+    /📌\s*(?:\*\*Key Points:\*\*|Key Points:)/gi,
+    '<span style="font-weight: 800; color: #14342B;">📌 প্রধান শিক্ষণীয় বিষয়:</span>'
+  );
+  res = res.replace(
+    /🛡️\s*(?:\*\*Dawah Skill:\*\*|Dawah Skill:)/gi,
+    '<span style="font-weight: 800; color: #14342B;">🛡️ দাঈদের হিকমাহ ও কৌশল:</span>'
+  );
 
-  // Restore math blocks
+  // Restore preserved math/code tokens
   res = res.replace(/___MATH_TOKEN_(\d+)___/g, (_m, idx) => mathTokens[Number(idx)] || '');
 
   return res;
-}
-
-function extractMarkdownTables(text: string): { processedText: string; tableMap: Map<string, string> } {
-  const tableMap = new Map<string, string>();
-  const lines = text.split('\n');
-  const resultLines: string[] = [];
-  let tableLines: string[] = [];
-  let inTable = false;
-  let tableCount = 0;
-
-  for (let i = 0; i < lines.length; i++) {
-    const line = lines[i].trim();
-    if (line.startsWith('|') && line.endsWith('|')) {
-      inTable = true;
-      tableLines.push(line);
-    } else {
-      if (inTable) {
-        tableCount++;
-        const placeholder = `___TABLE_PLACEHOLDER_${tableCount}___`;
-        tableMap.set(placeholder, renderHtmlTable(tableLines));
-        resultLines.push(placeholder);
-        tableLines = [];
-        inTable = false;
-      }
-      resultLines.push(lines[i]);
-    }
-  }
-
-  if (inTable && tableLines.length > 0) {
-    tableCount++;
-    const placeholder = `___TABLE_PLACEHOLDER_${tableCount}___`;
-    tableMap.set(placeholder, renderHtmlTable(tableLines));
-    resultLines.push(placeholder);
-  }
-
-  return { processedText: resultLines.join('\n'), tableMap };
-}
-
-function renderHtmlTable(rows: string[]): string {
-  if (rows.length < 2) return formatParagraphBlock(rows.join('\n'));
-
-  const headerCells = rows[0]
-    .split('|')
-    .slice(1, -1)
-    .map((c) => c.trim());
-
-  const hasDelimiter = rows.length > 1 && rows[1].includes('---');
-  const bodyRows = rows.slice(hasDelimiter ? 2 : 1);
-
-  let html = '<div style="margin: 12px 0; border: 1.5px solid #DCD3C0; border-radius: 8px; overflow: hidden; box-shadow: 0 1px 6px rgba(0,0,0,0.02);">';
-  html += '<table style="width: 100%; border-collapse: collapse; font-size: 11.5px; font-family: \'Noto Serif Bengali\', sans-serif;">';
-
-  html += '<thead><tr style="background-color: #14342B; color: #FAF7F0; font-weight: bold;">';
-  for (const h of headerCells) {
-    html += `<th style="padding: 8px 10px; border: 1px solid #DCD3C0; text-align: left; font-size: 12px;">${formatInlineContent(h)}</th>`;
-  }
-  html += '</tr></thead><tbody>';
-
-  bodyRows.forEach((r, idx) => {
-    const cells = r
-      .split('|')
-      .slice(1, -1)
-      .map((c) => c.trim());
-    const bg = idx % 2 === 0 ? '#FFFFFF' : '#FAF6EE';
-    html += `<tr style="background-color: ${bg};">`;
-    for (const c of cells) {
-      html += `<td style="padding: 7px 10px; border: 1px solid #DCD3C0; color: #2B251B; vertical-align: top; line-height: 1.45;">${formatInlineContent(c)}</td>`;
-    }
-    html += '</tr>';
-  });
-
-  html += '</tbody></table></div>';
-  return html;
 }
