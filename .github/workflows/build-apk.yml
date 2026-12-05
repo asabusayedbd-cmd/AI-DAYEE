@@ -55,8 +55,9 @@ jobs:
       - name: Generate & Sync Capacitor Android Project
         env:
           CI: 'true'
-          ANDROID_APP_NAME: ${{ github.event.inputs.app_name || "The AI Da'ee" }}
+          INPUT_APP_NAME: ${{ github.event.inputs.app_name }}
         run: |
+          export ANDROID_APP_NAME="${INPUT_APP_NAME:-The AI Da'ee}"
           rm -rf android
           npx cap add android
           npx cap sync android

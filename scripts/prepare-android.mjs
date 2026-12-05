@@ -48,17 +48,23 @@ if (fs.existsSync(manifestPath)) {
   console.log('Updated AndroidManifest.xml with audio & network permissions.');
 }
 
-// 2. Set custom Android app name if ANDROID_APP_NAME is specified
+// 2. Set custom Android app name if ANDROID_APP_NAME is specified (escaped for Android aapt2 XML)
 const customAppName = process.env.ANDROID_APP_NAME?.trim();
 if (customAppName && fs.existsSync(stringsPath)) {
+  const safeXmlAppName = customAppName
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/(?<!\\)'/g, "\\'")
+    .replace(/(?<!\\)"/g, '\\"');
   let stringsXml = fs.readFileSync(stringsPath, 'utf8');
   stringsXml = stringsXml.replace(
     /<string name="app_name">.*?<\/string>/,
-    `<string name="app_name">${customAppName.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</string>`
+    `<string name="app_name">${safeXmlAppName}</string>`
   );
   stringsXml = stringsXml.replace(
     /<string name="title_activity_main">.*?<\/string>/,
-    `<string name="title_activity_main">${customAppName.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</string>`
+    `<string name="title_activity_main">${safeXmlAppName}</string>`
   );
   fs.writeFileSync(stringsPath, stringsXml, 'utf8');
   console.log(`Set Android app_name to "${customAppName}".`);
