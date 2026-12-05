@@ -14,37 +14,37 @@ interface ModelTier {
   tierDescription: string;
 }
 
-// Multi-tier free-tier model hierarchy ensuring zero downtime and bounded latency
-// Utilizing Gemini 4 Hydrogen & Gemini 3.1 Flash Lite with balanced thinking levels
+// Multi-tier free-tier model hierarchy ensuring zero downtime and fast bounded latency
+// Utilizing Gemini 4 Hydrogen & Gemini 3.1 Flash Lite with snappy thinking levels
 const MODEL_TIERS: ModelTier[] = [
-  {
-    name: "gemini-4-hydrogen",
-    useThinking: true,
-    thinkingLevel: ThinkingLevel.MEDIUM,
-    maxAnswerWaitMs: 90000,
-    tierDescription: "Primary Gemini 4 Hydrogen with Medium Thinking",
-  },
   {
     name: "gemini-3.1-flash-lite",
     useThinking: true,
     thinkingLevel: ThinkingLevel.MEDIUM,
-    maxAnswerWaitMs: 60000,
-    tierDescription: "High-Availability Flash Lite (3.1) with Medium Thinking",
+    maxAnswerWaitMs: 14000,
+    tierDescription: "Primary Flash Lite 3.1 with Deep Medium Thinking",
   },
   {
     name: "gemini-4-hydrogen",
     useThinking: true,
     thinkingLevel: ThinkingLevel.LOW,
-    maxAnswerWaitMs: 45000,
-    tierDescription: "Gemini 4 Hydrogen Fast Low Thinking",
+    maxAnswerWaitMs: 12000,
+    tierDescription: "Gemini 4 Hydrogen with Fast Low Thinking",
+  },
+  {
+    name: "gemini-3.1-flash-lite",
+    useThinking: true,
+    thinkingLevel: ThinkingLevel.LOW,
+    maxAnswerWaitMs: 9000,
+    tierDescription: "Flash Lite (3.1) Fast Low Mode",
   },
 ];
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-// Dynamic cooldown tracking: if a model hits a 503 or 429 spike,
-// temporarily route requests to alternative healthy models
+// Dynamic cooldown & quota-block tracking per model
 const modelCooldownMap = new Map<string, number>();
+const modelQuotaBlockedMap = new Map<string, number>();
 
 function isModelCoolingDown(name: string): boolean {
   const expiry = modelCooldownMap.get(name);
@@ -61,6 +61,21 @@ function triggerModelCooldown(name: string, cooldownDurationMs = 25000) {
   modelCooldownMap.set(name, Date.now() + cooldownDurationMs);
 }
 
+function isModelQuotaBlocked(name: string): boolean {
+  const expiry = modelQuotaBlockedMap.get(name);
+  if (!expiry) return false;
+  if (Date.now() > expiry) {
+    modelQuotaBlockedMap.delete(name);
+    return false;
+  }
+  return true;
+}
+
+function triggerModelQuotaBlock(name: string, blockDurationMs = 5 * 60 * 1000) {
+  console.log(`[Quota Exhausted] Temporarily skipping model "${name}" for ${blockDurationMs / 1000}s`);
+  modelQuotaBlockedMap.set(name, Date.now() + blockDurationMs);
+}
+
 function getOrderedTiersForMode(thinkingMode: "standard" | "deep" | "ultra" = "deep"): ModelTier[] {
   let customTiers: ModelTier[];
 
@@ -70,72 +85,74 @@ function getOrderedTiersForMode(thinkingMode: "standard" | "deep" | "ultra" = "d
         name: "gemini-3.1-flash-lite",
         useThinking: true,
         thinkingLevel: ThinkingLevel.LOW,
-        maxAnswerWaitMs: 30000,
-        tierDescription: "Flash Lite 3.1 (Fast Standard Thinking)",
+        maxAnswerWaitMs: 10000,
+        tierDescription: "Flash Lite 3.1 (Fast Low Thinking)",
       },
       {
         name: "gemini-4-hydrogen",
         useThinking: true,
         thinkingLevel: ThinkingLevel.LOW,
-        maxAnswerWaitMs: 45000,
-        tierDescription: "Gemini 4 Hydrogen (Low Thinking)",
+        maxAnswerWaitMs: 12000,
+        tierDescription: "Gemini 4 Hydrogen (Fast Low Thinking)",
       },
     ];
   } else if (thinkingMode === "ultra") {
     customTiers = [
       {
-        name: "gemini-4-hydrogen",
+        name: "gemini-3.1-flash-lite",
         useThinking: true,
         thinkingLevel: ThinkingLevel.HIGH,
-        maxAnswerWaitMs: 120000,
-        tierDescription: "Primary Gemini 4 Hydrogen (ULTRA Bounded High Thinking)",
+        maxAnswerWaitMs: 20000,
+        tierDescription: "Primary Flash Lite 3.1 (ULTRA Deep High Thinking)",
       },
       {
         name: "gemini-4-hydrogen",
         useThinking: true,
         thinkingLevel: ThinkingLevel.MEDIUM,
-        maxAnswerWaitMs: 90000,
-        tierDescription: "Fallback Gemini 4 Hydrogen (Medium Thinking)",
+        maxAnswerWaitMs: 15000,
+        tierDescription: "Gemini 4 Hydrogen Fallback (Medium Thinking)",
       },
       {
         name: "gemini-3.1-flash-lite",
         useThinking: true,
         thinkingLevel: ThinkingLevel.MEDIUM,
-        maxAnswerWaitMs: 60000,
-        tierDescription: "Resilient Flash Lite 3.1 (Medium Thinking)",
+        maxAnswerWaitMs: 10000,
+        tierDescription: "Flash Lite 3.1 (Resilient Medium Thinking)",
       },
     ];
   } else {
-    // Balanced Deep mode (default)
+    // Fast Balanced Deep mode (default): Flash Lite 3.1 MEDIUM thinking preserves deep scholarship at top speed
     customTiers = [
-      {
-        name: "gemini-4-hydrogen",
-        useThinking: true,
-        thinkingLevel: ThinkingLevel.MEDIUM,
-        maxAnswerWaitMs: 90000,
-        tierDescription: "Primary Gemini 4 Hydrogen (DEEP Medium Thinking)",
-      },
       {
         name: "gemini-3.1-flash-lite",
         useThinking: true,
         thinkingLevel: ThinkingLevel.MEDIUM,
-        maxAnswerWaitMs: 60000,
-        tierDescription: "Resilient Flash Lite 3.1 (Medium Thinking)",
+        maxAnswerWaitMs: 14000,
+        tierDescription: "Primary Flash Lite 3.1 (DEEP Medium Thinking)",
       },
       {
         name: "gemini-4-hydrogen",
         useThinking: true,
         thinkingLevel: ThinkingLevel.LOW,
-        maxAnswerWaitMs: 45000,
-        tierDescription: "Gemini 4 Hydrogen Fast Low Thinking",
+        maxAnswerWaitMs: 12000,
+        tierDescription: "Gemini 4 Hydrogen Fallback (Fast Low Thinking)",
+      },
+      {
+        name: "gemini-3.1-flash-lite",
+        useThinking: true,
+        thinkingLevel: ThinkingLevel.LOW,
+        maxAnswerWaitMs: 9000,
+        tierDescription: "Flash Lite 3.1 (Fast Low Thinking)",
       },
     ];
   }
 
+  // Filter out quota-blocked models immediately so healthy fallback models run with 0 delay
+  const availableTiers = customTiers.filter((tier) => !isModelQuotaBlocked(tier.name));
   const readyTiers: ModelTier[] = [];
   const coolingTiers: ModelTier[] = [];
 
-  for (const tier of customTiers) {
+  for (const tier of availableTiers) {
     if (isModelCoolingDown(tier.name)) {
       coolingTiers.push(tier);
     } else {
@@ -526,6 +543,17 @@ async function startServer() {
   app.use(express.json({ limit: "25mb" }));
   app.use(express.urlencoded({ limit: "25mb", extended: true }));
 
+  app.use("/api", (req, res, next) => {
+    res.header("Access-Control-Allow-Origin", req.headers.origin || "*");
+    res.header("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
+    res.header("Access-Control-Allow-Headers", "Content-Type, Authorization");
+    if (req.method === "OPTIONS") {
+      res.sendStatus(204);
+      return;
+    }
+    next();
+  });
+
   // Health check endpoint
   app.get("/api/health", (_req, res) => {
     res.json({
@@ -560,9 +588,11 @@ async function startServer() {
     res.setHeader("Connection", "keep-alive");
     res.flushHeaders?.();
 
-    // Heartbeat to keep connection alive
+    // Heartbeat & client disconnect tracking (Node 22 destroys IncomingMessage after body read,
+    // so only treat res 'close' before writableEnded or req 'aborted' as a client disconnect)
+    let clientClosed = false;
     const safeWrite = (payload: string) => {
-      if (!res.writableEnded && !req.destroyed) {
+      if (!res.writableEnded && !clientClosed) {
         res.write(payload);
       }
     };
@@ -578,8 +608,16 @@ async function startServer() {
         activeTierController.abort();
       }
     };
-    req.on("close", cleanupStreamTimers);
-    res.on("close", cleanupStreamTimers);
+    req.on("aborted", () => {
+      clientClosed = true;
+      cleanupStreamTimers();
+    });
+    res.on("close", () => {
+      if (!res.writableEnded) {
+        clientClosed = true;
+      }
+      cleanupStreamTimers();
+    });
 
     const startTime = Date.now();
     const resolvedLanguage = typeof language === "string" ? language : "bn";
@@ -598,6 +636,7 @@ async function startServer() {
 
       let emittedAnyText = false;
       let emittedThinkingDone = false;
+      let emittedNativeThoughts = false;
       let accumulatedThoughts = "";
       let accumulatedStreamText = "";
       let cutoffReached = false;
@@ -628,10 +667,12 @@ async function startServer() {
         // Stream thought tokens in real-time
         if (chunkThoughtText) {
           received = true;
-          accumulatedThoughts += chunkThoughtText;
+          const prefix = accumulatedThoughts && !emittedNativeThoughts ? "\n\n" : "";
+          emittedNativeThoughts = true;
+          accumulatedThoughts += prefix + chunkThoughtText;
           safeWrite(
             `data: ${JSON.stringify({
-              thought: chunkThoughtText,
+              thought: prefix + chunkThoughtText,
               thinkingMode,
             })}\n\n`
           );
@@ -739,19 +780,56 @@ async function startServer() {
         return received;
       };
 
+      // Emit immediate (<50ms) scholarly deliberation trace so user sees reasoning live while AI thinks deeply
+      if (!clientClosed && !res.writableEnded) {
+        const lastUserMsg = messages
+          .filter((m: { role: string }) => m.role === "user")
+          .pop();
+        const initialQText =
+          lastUserMsg?.content ||
+          (lastUserMsg?.images?.length ? "ছবি ও পাণ্ডুলিপি বিশ্লেষণ" : "");
+        const initialScholarThought = generateEmergencyScholarThoughtProcess(
+          initialQText,
+          division,
+          resolvedLanguage,
+          resolvedSpecialtyId
+        );
+        accumulatedThoughts = initialScholarThought;
+        safeWrite(
+          `data: ${JSON.stringify({
+            thought: initialScholarThought,
+            thinkingMode,
+          })}\n\n`
+        );
+      }
+
+      const maxTotalAiWaitMs =
+        thinkingMode === "ultra" ? 28000 : thinkingMode === "standard" ? 15000 : 22000;
+
       // Tiered streaming attempt across ordered models with strict anti-stall timeouts
       for (let i = 0; i < orderedTiers.length; i++) {
-        if (req.destroyed || res.writableEnded) break;
+        if (clientClosed || res.writableEnded) break;
+        if (!emittedAnyText && Date.now() - startTime >= maxTotalAiWaitMs) {
+          console.warn(`[AI Budget] Total wait exceeded ${maxTotalAiWaitMs}ms; jumping to fast fallback.`);
+          break;
+        }
         const tier = orderedTiers[i];
 
+        if (isModelQuotaBlocked(tier.name)) {
+          continue;
+        }
+
         if (isModelCoolingDown(tier.name)) {
-          const hasOtherReady = orderedTiers.slice(i + 1).some((t) => !isModelCoolingDown(t.name));
+          const hasOtherReady = orderedTiers.slice(i + 1).some((t) => !isModelCoolingDown(t.name) && !isModelQuotaBlocked(t.name));
           if (hasOtherReady) {
             continue;
           }
         }
 
-        console.log(`[AI Routing] Trying tier ${i + 1}/${orderedTiers.length}: ${tier.name} (${tier.tierDescription})`);
+        const remainingBudgetMs = Math.max(4000, maxTotalAiWaitMs - (Date.now() - startTime));
+        const effectiveTierWaitMs = Math.min(tier.maxAnswerWaitMs, remainingBudgetMs);
+
+        console.log(`[AI Routing] Trying tier ${i + 1}/${orderedTiers.length}: ${tier.name} (${tier.tierDescription}, budget ${effectiveTierWaitMs}ms)`);
 
         const tierController = new AbortController();
         activeTierController = tierController;
@@ -774,22 +852,23 @@ async function startServer() {
         let timedOutReason: string | null = null;
         let answerDeadlineTimer: ReturnType<typeof setTimeout> | null = setTimeout(() => {
           if (!emittedAnyText && !tierController.signal.aborted) {
-            timedOutReason = `THINKING_DEADLINE_${tier.maxAnswerWaitMs}MS`;
+            timedOutReason = `THINKING_DEADLINE_${effectiveTierWaitMs}MS`;
             tierController.abort();
           }
-        }, tier.maxAnswerWaitMs);
+        }, effectiveTierWaitMs);
 
         let chunkIdleTimer: ReturnType<typeof setTimeout> | null = null;
-        const resetIdleTimer = () => {
+        const resetIdleTimer = (idleMs = 15000) => {
           if (chunkIdleTimer) clearTimeout(chunkIdleTimer);
           chunkIdleTimer = setTimeout(() => {
             if (!tierController.signal.aborted) {
               timedOutReason = "STREAM_CHUNK_IDLE_TIMEOUT";
               tierController.abort();
             }
-          }, 18000);
+          }, idleMs);
         };
-        resetIdleTimer();
+        // Give initial connection/thinking at least effectiveTierWaitMs + 2s so chunk idle never races answerDeadlineTimer
+        resetIdleTimer(Math.max(15000, effectiveTierWaitMs + 2000));
 
         const clearTierTimers = () => {
           if (answerDeadlineTimer) {
@@ -813,8 +892,8 @@ async function startServer() {
           });
 
           for await (const chunk of responseStream) {
-            if (req.destroyed || res.writableEnded) break;
-            resetIdleTimer();
+            if (clientClosed || res.writableEnded) break;
+            resetIdleTimer(15000);
             processStreamChunk(chunk, tier.name, isSwitchedTier);
             if (emittedAnyText && answerDeadlineTimer) {
               clearTimeout(answerDeadlineTimer);
@@ -829,17 +908,17 @@ async function startServer() {
           if (emittedAnyText) {
             break;
           }
-          console.warn(`[AI Failover] Tier ${i + 1} (${tier.name}) ended without answer tokens; failing over to next tier.`);
+          console.log(`[AI Routing] Tier ${i + 1} (${tier.name}) ended without answer tokens; switching to next tier.`);
         } catch (tierErr: unknown) {
           clearTierTimers();
           const errMsg = timedOutReason || (tierErr instanceof Error ? tierErr.message : String(tierErr));
-          console.warn(`[AI Failover] Tier ${i + 1} (${tier.name}) failed:`, errMsg);
+          console.log(`[AI Routing] Tier ${i + 1} (${tier.name}) handoff (${errMsg}); switching to next tier...`);
 
           // If model hit high demand spike (503) and didn't time out thinking, attempt a fast micro-retry after 1.2s
           if (
             !timedOutReason &&
             !emittedAnyText &&
-            !req.destroyed &&
+            !clientClosed &&
             (errMsg.includes("503") || errMsg.includes("high demand") || errMsg.includes("UNAVAILABLE"))
           ) {
             console.log(`[Transient 503 Spike] Retrying ${tier.name} after 1.2s pause...`);
@@ -861,7 +940,7 @@ async function startServer() {
                 },
               });
               for await (const retryChunk of retryStream) {
-                if (req.destroyed || res.writableEnded) break;
+                if (clientClosed || res.writableEnded) break;
                 processStreamChunk(retryChunk, tier.name, isSwitchedTier);
                 if (emittedAnyText && retryDeadline) {
                   clearTimeout(retryDeadline);
@@ -881,18 +960,38 @@ async function startServer() {
             }
           }
 
-          // If model hit persistent spike (503 / 429), place it in temporary cooldown
+          // If model hit persistent quota limit (429 / RESOURCE_EXHAUSTED), block THIS model for 5 min
+          // and immediately continue to the next healthy model (e.g. Flash Lite)
+          if (
+            errMsg.includes("429") ||
+            errMsg.includes("RESOURCE_EXHAUSTED") ||
+            errMsg.includes("quota") ||
+            errMsg.includes("Exceeded")
+          ) {
+            triggerModelQuotaBlock(tier.name, 5 * 60 * 1000);
+            continue;
+          }
+
           if (
             errMsg.includes("503") ||
             errMsg.includes("high demand") ||
-            errMsg.includes("UNAVAILABLE") ||
-            errMsg.includes("429")
+            errMsg.includes("UNAVAILABLE")
           ) {
             triggerModelCooldown(tier.name, 30000);
             console.log(
               `[High Demand Spike Handled] Switched away from ${tier.name}. Trying next healthy model...`
             );
-            await sleep(400);
+            if (Date.now() - startTime < 12000) {
+              await sleep(250);
+            }
+          }
+
+          if (
+            timedOutReason &&
+            (timedOutReason.startsWith("THINKING_DEADLINE") ||
+              timedOutReason === "STREAM_CHUNK_IDLE_TIMEOUT")
+          ) {
+            triggerModelCooldown(tier.name, 90000);
           }
 
           if (emittedAnyText) {
@@ -903,13 +1002,18 @@ async function startServer() {
       }
 
       // If streaming attempts across all tiers did not yield answer text, perform fast synchronous fallback cascade
-      if (!emittedAnyText && !req.destroyed && !res.writableEnded) {
+      if (!emittedAnyText && !clientClosed && !res.writableEnded) {
         console.log("[AI Failover] Streaming yielded no answer tokens; executing fast synchronous fallback cascade...");
         const fastSyncTiers = [
-          { name: "gemini-3.1-flash-lite", thinkingLevel: ThinkingLevel.MINIMAL, timeoutMs: 14000 },
-          { name: "gemini-4-hydrogen", thinkingLevel: ThinkingLevel.LOW, timeoutMs: 18000 },
-        ];
+          {
+            name: "gemini-3.1-flash-lite",
+            thinkingLevel: thinkingMode === "ultra" ? ThinkingLevel.MEDIUM : ThinkingLevel.LOW,
+            timeoutMs: 8000,
+          },
+          { name: "gemini-4-hydrogen", thinkingLevel: ThinkingLevel.LOW, timeoutMs: 8000 },
+        ].filter((t) => !isModelQuotaBlocked(t.name));
         for (let i = 0; i < fastSyncTiers.length; i++) {
+          if (Date.now() - startTime >= maxTotalAiWaitMs + 7000) break;
           const tier = fastSyncTiers[i];
           const syncController = new AbortController();
           activeTierController = syncController;
@@ -947,22 +1051,31 @@ async function startServer() {
             if (recoveredText) {
               recoveredText = stripDrillIfCommon(recoveredText, division);
 
-              if (!recoveredThought) {
+              if (recoveredThought) {
+                const prefix = accumulatedThoughts ? "\n\n" : "";
+                accumulatedThoughts += prefix + recoveredThought;
+                safeWrite(
+                  `data: ${JSON.stringify({
+                    thought: prefix + recoveredThought,
+                    thinkingMode,
+                  })}\n\n`
+                );
+              } else if (!accumulatedThoughts) {
                 const lastUserPrompt = messages[messages.length - 1]?.content || "";
-                recoveredThought = generateEmergencyScholarThoughtProcess(
+                const fallbackThought = generateEmergencyScholarThoughtProcess(
                   lastUserPrompt,
                   division,
                   resolvedLanguage,
                   resolvedSpecialtyId
                 );
+                accumulatedThoughts = fallbackThought;
+                safeWrite(
+                  `data: ${JSON.stringify({
+                    thought: fallbackThought,
+                    thinkingMode,
+                  })}\n\n`
+                );
               }
-
-              safeWrite(
-                `data: ${JSON.stringify({
-                  thought: recoveredThought,
-                  thinkingMode,
-                })}\n\n`
-              );
 
               safeWrite(
                 `data: ${JSON.stringify({
@@ -989,38 +1102,49 @@ async function startServer() {
           } catch (syncTierErr: unknown) {
             clearTimeout(syncTimeout);
             if (activeTierController === syncController) activeTierController = null;
+            const syncErrMsg = syncTierErr instanceof Error ? syncTierErr.message : String(syncTierErr);
             console.warn(
               `[Sync Failover] Tier ${i + 1} (${tier.name}) failed:`,
-              syncTierErr instanceof Error ? syncTierErr.message : syncTierErr
+              syncErrMsg
             );
+            if (
+              syncErrMsg.includes("429") ||
+              syncErrMsg.includes("RESOURCE_EXHAUSTED") ||
+              syncErrMsg.includes("quota") ||
+              syncErrMsg.includes("Exceeded")
+            ) {
+              triggerModelQuotaBlock(tier.name, 5 * 60 * 1000);
+            }
           }
         }
       }
 
       // If all live AI models are temporarily down during high cloud traffic spike,
       // activate the intelligent Scholarly Emergency Knowledge engine with authentic thought trace
-      if (!emittedAnyText && !req.destroyed && !res.writableEnded) {
+      if (!emittedAnyText && !clientClosed && !res.writableEnded) {
         console.log("[Emergency Failover] Generating authoritative scholarly response from offline knowledge engine...");
         const lastUserPrompt = messages[messages.length - 1]?.content || "";
-        const emergencyThought = generateEmergencyScholarThoughtProcess(
-          lastUserPrompt,
-          division,
-          resolvedLanguage,
-          resolvedSpecialtyId
-        );
         const emergencyText = generateEmergencyScholarResponse(
           lastUserPrompt,
           division,
           resolvedLanguage
         );
 
-        // Stream thought trace
-        safeWrite(
-          `data: ${JSON.stringify({
-            thought: emergencyThought,
-            thinkingMode,
-          })}\n\n`
-        );
+        if (!accumulatedThoughts) {
+          const emergencyThought = generateEmergencyScholarThoughtProcess(
+            lastUserPrompt,
+            division,
+            resolvedLanguage,
+            resolvedSpecialtyId
+          );
+          accumulatedThoughts = emergencyThought;
+          safeWrite(
+            `data: ${JSON.stringify({
+              thought: emergencyThought,
+              thinkingMode,
+            })}\n\n`
+          );
+        }
         safeWrite(
           `data: ${JSON.stringify({
             thinkingDone: true,
@@ -1126,19 +1250,32 @@ async function startServer() {
       let usedModelName = "";
 
       const orderedTiers = getOrderedTiersForMode(thinkingMode);
+      const maxSyncTotalMs = 20000;
 
       for (let i = 0; i < orderedTiers.length; i++) {
+        if (Date.now() - startTime >= maxSyncTotalMs) {
+          console.warn(`[Sync Budget] Exceeded ${maxSyncTotalMs}ms; moving to resilient response.`);
+          break;
+        }
         const tier = orderedTiers[i];
 
+        if (isModelQuotaBlocked(tier.name)) {
+          continue;
+        }
+
         if (isModelCoolingDown(tier.name)) {
-          const hasOtherReady = orderedTiers.slice(i + 1).some((t) => !isModelCoolingDown(t.name));
+          const hasOtherReady = orderedTiers.slice(i + 1).some((t) => !isModelCoolingDown(t.name) && !isModelQuotaBlocked(t.name));
           if (hasOtherReady) {
             continue;
           }
         }
 
+        const remainingSyncMs = Math.max(4000, maxSyncTotalMs - (Date.now() - startTime));
         const syncController = new AbortController();
-        const syncTimeout = setTimeout(() => syncController.abort(), tier.maxAnswerWaitMs);
+        const syncTimeout = setTimeout(
+          () => syncController.abort(),
+          Math.min(tier.maxAnswerWaitMs, remainingSyncMs, 12000)
+        );
 
         try {
           const config: Record<string, any> = {
@@ -1181,13 +1318,22 @@ async function startServer() {
           const errMsg = tierErr instanceof Error ? tierErr.message : String(tierErr);
           console.warn(`[Sync Tier Failover] Tier ${i + 1} (${tier.name}) failed:`, errMsg);
           if (
+            errMsg.includes("429") ||
+            errMsg.includes("RESOURCE_EXHAUSTED") ||
+            errMsg.includes("quota") ||
+            errMsg.includes("Exceeded")
+          ) {
+            triggerModelQuotaBlock(tier.name, 5 * 60 * 1000);
+            continue;
+          }
+
+          if (
             errMsg.includes("503") ||
             errMsg.includes("high demand") ||
-            errMsg.includes("UNAVAILABLE") ||
-            errMsg.includes("429")
+            errMsg.includes("UNAVAILABLE")
           ) {
             triggerModelCooldown(tier.name, 25000);
-            await sleep(400);
+            await sleep(250);
           }
         }
       }
@@ -1285,30 +1431,38 @@ async function startServer() {
 
       const toneDesc = toneInstructions[tone] || toneInstructions.compassionate;
 
-      const response = await ttsAi.models.generateContent({
-        model: "gemini-3.8-flash-lite-tts",
-        contents: [
-          {
-            role: "user",
-            parts: [
-              {
-                text: cleanedText,
-                speechMetadata: {
-                  style: toneDesc,
+      const ttsController = new AbortController();
+      const ttsTimeout = setTimeout(() => ttsController.abort(), 12000);
+      let response;
+      try {
+        response = await ttsAi.models.generateContent({
+          model: "gemini-3.8-flash-lite-tts",
+          contents: [
+            {
+              role: "user",
+              parts: [
+                {
+                  text: cleanedText,
+                  speechMetadata: {
+                    style: toneDesc,
+                  },
                 },
-              },
-            ],
-          },
-        ],
-        config: {
-          responseModalities: ["AUDIO"],
-          speechConfig: {
-            voiceConfig: {
-              prebuiltVoiceConfig: { voiceName: selectedVoice },
+              ],
             },
+          ],
+          config: {
+            responseModalities: ["AUDIO"],
+            speechConfig: {
+              voiceConfig: {
+                prebuiltVoiceConfig: { voiceName: selectedVoice },
+              },
+            },
+            abortSignal: ttsController.signal,
           },
-        },
-      });
+        });
+      } finally {
+        clearTimeout(ttsTimeout);
+      }
 
       const audioPart = response.candidates?.[0]?.content?.parts?.[0];
       const audioBase64 = audioPart?.inlineData?.data;
@@ -1372,9 +1526,9 @@ Keep your answer suitable for spoken audio: natural cadence, concise (approx 50-
       // 1. Generate spoken response text across tiered models with fast low-latency thinking & fallback
       let replyText = "";
       const voiceCandidateModels = [
-        { model: "gemini-4-hydrogen", thinkingLevel: ThinkingLevel.LOW, timeoutMs: 14000 },
-        { model: "gemini-3.1-flash-lite", thinkingLevel: ThinkingLevel.MINIMAL, timeoutMs: 10000 },
-      ];
+        { model: "gemini-3.1-flash-lite", thinkingLevel: ThinkingLevel.MINIMAL, timeoutMs: 8000 },
+        { model: "gemini-4-hydrogen", thinkingLevel: ThinkingLevel.LOW, timeoutMs: 11000 },
+      ].filter((c) => !isModelQuotaBlocked(c.model));
 
       for (const candidate of voiceCandidateModels) {
         const voiceController = new AbortController();
@@ -1397,6 +1551,15 @@ Keep your answer suitable for spoken audio: natural cadence, concise (approx 50-
           }
         } catch (candidateErr) {
           clearTimeout(voiceTimeout);
+          const errStr = candidateErr instanceof Error ? candidateErr.message : String(candidateErr);
+          if (
+            errStr.includes("429") ||
+            errStr.includes("RESOURCE_EXHAUSTED") ||
+            errStr.includes("quota") ||
+            errStr.includes("Exceeded")
+          ) {
+            triggerModelQuotaBlock(candidate.model, 5 * 60 * 1000);
+          }
           console.warn(`[Voice Turn] Model ${candidate.model} failed, trying next...`, candidateErr);
         }
       }
@@ -1412,31 +1575,38 @@ Keep your answer suitable for spoken audio: natural cadence, concise (approx 50-
       try {
         const validVoices = ["Charon", "Kore", "Fenrir", "Puck", "Zephyr"];
         const selectedVoice = validVoices.includes(voiceName) ? voiceName : "Charon";
-
-        const ttsResponse = await ttsAi.models.generateContent({
-          model: "gemini-3.8-flash-lite-tts",
-          contents: [
-            {
-              role: "user",
-              parts: [
-                {
-                  text: replyText,
-                  speechMetadata: {
-                    style: "Warm, calm, sincere Islamic educator speaking gently to a friend",
+        const voiceTtsController = new AbortController();
+        const voiceTtsTimeout = setTimeout(() => voiceTtsController.abort(), 12000);
+        let ttsResponse;
+        try {
+          ttsResponse = await ttsAi.models.generateContent({
+            model: "gemini-3.8-flash-lite-tts",
+            contents: [
+              {
+                role: "user",
+                parts: [
+                  {
+                    text: replyText,
+                    speechMetadata: {
+                      style: "Warm, calm, sincere Islamic educator speaking gently to a friend",
+                    },
                   },
-                },
-              ],
-            },
-          ],
-          config: {
-            responseModalities: ["AUDIO"],
-            speechConfig: {
-              voiceConfig: {
-                prebuiltVoiceConfig: { voiceName: selectedVoice },
+                ],
               },
+            ],
+            config: {
+              responseModalities: ["AUDIO"],
+              speechConfig: {
+                voiceConfig: {
+                  prebuiltVoiceConfig: { voiceName: selectedVoice },
+                },
+              },
+              abortSignal: voiceTtsController.signal,
             },
-          },
-        });
+          });
+        } finally {
+          clearTimeout(voiceTtsTimeout);
+        }
 
         const audioPart = ttsResponse.candidates?.[0]?.content?.parts?.[0];
         audioBase64 = audioPart?.inlineData?.data || null;
@@ -1485,9 +1655,9 @@ Requirements:
 3. Test critical thinking, avoiding overly obvious answers.`;
 
       const examCandidates = [
-        { model: "gemini-4-hydrogen", thinkingLevel: ThinkingLevel.LOW, timeoutMs: 22000 },
-        { model: "gemini-3.1-flash-lite", thinkingLevel: ThinkingLevel.LOW, timeoutMs: 15000 },
-      ];
+        { model: "gemini-4-hydrogen", thinkingLevel: ThinkingLevel.LOW, timeoutMs: 16000 },
+        { model: "gemini-3.1-flash-lite", thinkingLevel: ThinkingLevel.LOW, timeoutMs: 12000 },
+      ].filter((c) => !isModelQuotaBlocked(c.model));
 
       let rawText = "[]";
       for (const candidate of examCandidates) {
@@ -1545,6 +1715,15 @@ Requirements:
           }
         } catch (candidateErr) {
           clearTimeout(examTimeout);
+          const errStr = candidateErr instanceof Error ? candidateErr.message : String(candidateErr);
+          if (
+            errStr.includes("429") ||
+            errStr.includes("RESOURCE_EXHAUSTED") ||
+            errStr.includes("quota") ||
+            errStr.includes("Exceeded")
+          ) {
+            triggerModelQuotaBlock(candidate.model, 5 * 60 * 1000);
+          }
           console.warn(`[University Exam] ${candidate.model} failed, trying fallback...`, candidateErr);
         }
       }

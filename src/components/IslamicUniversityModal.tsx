@@ -30,6 +30,8 @@ import {
   ExamQuestion,
   ExamSubmissionResult,
 } from '../types';
+import { safeFetchJson } from '../utils/safeFetch';
+import { apiUrl } from '../utils/apiUrl';
 import {
   UNIVERSITY_SEMESTERS,
   getDailyLesson,
@@ -144,9 +146,10 @@ export const IslamicUniversityModal: React.FC<IslamicUniversityModalProps> = ({
   const handleGenerateAiExam = async () => {
     setIsGeneratingAiExam(true);
     try {
-      const res = await fetch('/api/university/generate-daily-exam', {
+      const data = await safeFetchJson(apiUrl('/api/university/generate-daily-exam'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
+        timeoutMs: 20000,
         body: JSON.stringify({
           dayNumber: selectedDay,
           topic: currentLesson.title,
@@ -154,7 +157,6 @@ export const IslamicUniversityModal: React.FC<IslamicUniversityModalProps> = ({
           language: 'bn',
         }),
       });
-      const data = await res.json();
       if (data.success && Array.isArray(data.questions) && data.questions.length > 0) {
         setAiExamQuestions(data.questions);
         setExamAnswers({});

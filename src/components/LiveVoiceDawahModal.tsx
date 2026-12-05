@@ -31,6 +31,8 @@ import {
   playRealisticDaeeAudio,
   stopCurrentAudio,
 } from '../utils/audioPlayer';
+import { safeFetchJson } from '../utils/safeFetch';
+import { apiUrl } from '../utils/apiUrl';
 
 interface LiveVoiceDawahModalProps {
   isOpen: boolean;
@@ -603,9 +605,10 @@ export const LiveVoiceDawahModal: React.FC<LiveVoiceDawahModalProps> = ({
     setIsPlayingAudio(false);
 
     try {
-      const response = await fetch('/api/tts', {
+      const data = await safeFetchJson(apiUrl('/api/tts'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
+        timeoutMs: 13000,
         body: JSON.stringify({
           text: textToSpeak,
           voiceName: selectedVoice.voiceName,
@@ -614,11 +617,6 @@ export const LiveVoiceDawahModal: React.FC<LiveVoiceDawahModalProps> = ({
         }),
       });
 
-      if (!response.ok) {
-        throw new Error(`TTS server responded with ${response.status}`);
-      }
-
-      const data = await response.json();
       if (!data.audioBase64) {
         throw new Error('No audio data received');
       }
@@ -712,9 +710,10 @@ export const LiveVoiceDawahModal: React.FC<LiveVoiceDawahModalProps> = ({
     setLiveDaeeAnswer(null);
 
     try {
-      const res = await fetch('/api/voice-dawah-turn', {
+      const data = await safeFetchJson(apiUrl('/api/voice-dawah-turn'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
+        timeoutMs: 22000,
         body: JSON.stringify({
           userPrompt: textToSend,
           language: currentLanguage,
@@ -723,11 +722,6 @@ export const LiveVoiceDawahModal: React.FC<LiveVoiceDawahModalProps> = ({
         }),
       });
 
-      if (!res.ok) {
-        throw new Error(`Voice turn error ${res.status}`);
-      }
-
-      const data = await res.json();
       const reply = data.replyText || '';
       setLiveDaeeAnswer(reply);
 

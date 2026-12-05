@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import ReactMarkdown from 'react-markdown';
 import {
   BrainCircuit,
@@ -25,7 +25,31 @@ interface ThinkingProcessCardProps {
   defaultExpanded?: boolean;
 }
 
-export const ThinkingProcessCard: React.FC<ThinkingProcessCardProps> = ({
+const MODE_BADGE_CONFIG = {
+  standard: {
+    label: 'স্ট্যান্ডার্ড হিকমাহ',
+    enLabel: 'Standard Hikmah',
+    icon: Zap,
+    badgeColor: 'bg-[#F2EFE8] text-[#5C5648] border-[#DDD5C5]',
+    headerBg: 'bg-[#F6F1E5]/80',
+  },
+  deep: {
+    label: 'গভীর চিন্তন ও তাহকীক',
+    enLabel: 'Deep Scholarly Reasoning',
+    icon: BrainCircuit,
+    badgeColor: 'bg-[#E6F0EB] text-[#164E33] border-[#B8D8C5]',
+    headerBg: 'bg-gradient-to-r from-[#F0F7F2] via-[#F4F9F5] to-[#EAF4ED]',
+  },
+  ultra: {
+    label: 'সর্বোচ্চ দার্শনিক ও আক্বীদাগত শক্তি',
+    enLabel: 'Ultra Maximum Power',
+    icon: Flame,
+    badgeColor: 'bg-[#FEF3C7] text-[#92400E] border-[#FDE68A]',
+    headerBg: 'bg-gradient-to-r from-[#FFFBEB] via-[#FEF3C7]/60 to-[#FFF7ED]',
+  },
+} as const;
+
+export const ThinkingProcessCard: React.FC<ThinkingProcessCardProps> = React.memo(({
   thinkingProcess,
   isThinkingActive = false,
   thinkingDurationSeconds,
@@ -38,15 +62,15 @@ export const ThinkingProcessCard: React.FC<ThinkingProcessCardProps> = ({
   const [copied, setCopied] = useState(false);
   const [liveElapsedSeconds, setLiveElapsedSeconds] = useState<number>(0.0);
 
-  // Live timer ticker while active thinking is underway
+  // Live timer ticker while active thinking is underway (250ms cadence for silky 60fps UI)
   useEffect(() => {
-    let interval: NodeJS.Timeout | null = null;
+    let interval: ReturnType<typeof setInterval> | null = null;
     if (isThinkingActive) {
       setIsExpanded(true);
       const start = Date.now();
       interval = setInterval(() => {
         setLiveElapsedSeconds(Number(((Date.now() - start) / 1000).toFixed(1)));
-      }, 100);
+      }, 250);
     } else {
       setLiveElapsedSeconds(0);
     }
@@ -54,6 +78,16 @@ export const ThinkingProcessCard: React.FC<ThinkingProcessCardProps> = ({
       if (interval) clearInterval(interval);
     };
   }, [isThinkingActive]);
+
+  const wordCount = useMemo(
+    () => (thinkingProcess ? thinkingProcess.trim().split(/\s+/).length : 0),
+    [thinkingProcess]
+  );
+
+  const renderedMarkdown = useMemo(
+    () => (thinkingProcess ? <ReactMarkdown>{thinkingProcess}</ReactMarkdown> : null),
+    [thinkingProcess]
+  );
 
   if (!thinkingProcess && !isThinkingActive) {
     return null;
@@ -71,39 +105,24 @@ export const ThinkingProcessCard: React.FC<ThinkingProcessCardProps> = ({
     }
   };
 
-  const modeBadgeConfig = {
-    standard: {
-      label: 'স্ট্যান্ডার্ড হিকমাহ',
-      enLabel: 'Standard Hikmah',
-      icon: Zap,
-      badgeColor: 'bg-[#F2EFE8] text-[#5C5648] border-[#DDD5C5]',
-      glowBorder: 'border-[#DDD5C5]',
-      headerBg: 'bg-[#F6F1E5]/80',
-    },
-    deep: {
-      label: 'গভীর চিন্তন ও তাহকীক',
-      enLabel: 'Deep Scholarly Reasoning',
-      icon: BrainCircuit,
-      badgeColor: 'bg-[#E6F0EB] text-[#164E33] border-[#B8D8C5]',
-      glowBorder: isThinkingActive ? 'border-[#2E7855]/60 ring-2 ring-[#2E7855]/15' : 'border-[#C8DEC5]',
-      headerBg: 'bg-gradient-to-r from-[#F0F7F2] via-[#F4F9F5] to-[#EAF4ED]',
-    },
-    ultra: {
-      label: 'সর্বোচ্চ দার্শনিক ও আক্বীদাগত শক্তি',
-      enLabel: 'Ultra Maximum Power',
-      icon: Flame,
-      badgeColor: 'bg-[#FEF3C7] text-[#92400E] border-[#FDE68A]',
-      glowBorder: isThinkingActive ? 'border-[#D97706]/70 ring-2 ring-[#D97706]/20' : 'border-[#FCD34D]',
-      headerBg: 'bg-gradient-to-r from-[#FFFBEB] via-[#FEF3C7]/60 to-[#FFF7ED]',
-    },
-  }[thinkingMode || 'deep'];
+  const resolvedMode = thinkingMode || 'deep';
+  const modeBadgeConfig = MODE_BADGE_CONFIG[resolvedMode];
+  const glowBorder =
+    resolvedMode === 'ultra'
+      ? isThinkingActive
+        ? 'border-[#D97706]/70 ring-2 ring-[#D97706]/20'
+        : 'border-[#FCD34D]'
+      : resolvedMode === 'deep'
+      ? isThinkingActive
+        ? 'border-[#2E7855]/60 ring-2 ring-[#2E7855]/15'
+        : 'border-[#C8DEC5]'
+      : 'border-[#DDD5C5]';
 
   const BadgeIcon = modeBadgeConfig.icon;
-  const wordCount = thinkingProcess ? thinkingProcess.trim().split(/\s+/).length : 0;
 
   return (
     <div
-      className={`mb-4 rounded-xl border ${modeBadgeConfig.glowBorder} bg-[#FCFAF6] shadow-xs overflow-hidden transition-all duration-300`}
+      className={`mb-4 rounded-xl border ${glowBorder} bg-[#FCFAF6] shadow-xs overflow-hidden transition-all duration-300`}
     >
       {/* Clickable Header Bar */}
       <div
@@ -228,9 +247,9 @@ export const ThinkingProcessCard: React.FC<ThinkingProcessCardProps> = ({
           )}
 
           {/* Formatted Markdown of the internal thought trace */}
-          {thinkingProcess && (
+          {renderedMarkdown && (
             <div className="prose prose-xs max-w-none text-[#2E3529] font-sans prose-headings:font-serif prose-headings:text-[#163829] prose-p:my-1.5 prose-li:my-0.5 prose-strong:text-[#19402F] prose-headings:my-2 bg-white/70 p-3 rounded-lg border border-[#EDE4D5]">
-              <ReactMarkdown>{thinkingProcess}</ReactMarkdown>
+              {renderedMarkdown}
             </div>
           )}
 
@@ -250,5 +269,5 @@ export const ThinkingProcessCard: React.FC<ThinkingProcessCardProps> = ({
       )}
     </div>
   );
-};
+});
 

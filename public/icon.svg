@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#14342B" />
+      <stop offset="100%" stop-color="#0D251E" />
+    </linearGradient>
+    <linearGradient id="gold" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#F0DEC0" />
+      <stop offset="100%" stop-color="#C89E54" />
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="108" fill="url(#bg)" />
+  <rect x="28" y="28" width="456" height="456" rx="88" fill="none" stroke="url(#gold)" stroke-opacity="0.32" stroke-width="4" />
+  <!-- Geometric 8-point Islamic star watermark -->
+  <g transform="translate(256 246)" opacity="0.14" fill="none" stroke="#E0C9A6" stroke-width="3">
+    <rect x="-112" y="-112" width="224" height="224" rx="8" />
+    <rect x="-112" y="-112" width="224" height="224" rx="8" transform="rotate(45)" />
+  </g>
+  <!-- Crescent & Light -->
+  <path d="M276 116c-32 4-57 31-57 64 0 36 29 65 65 65 15 0 29-5 40-14-12 24-37 40-66 40-41 0-74-33-74-74 0-40 32-73 72-74 7 0 14 1 20 3z" fill="url(#gold)" />
+  <circle cx="308" cy="158" r="10" fill="#F6E9D2" />
+  <!-- Open Scholarly Book -->
+  <path d="M126 278c44 0 88 12 130 34 42-22 86-34 130-34v102c-44 0-88 12-130 34-42-22-86-34-130-34V278z" fill="none" stroke="url(#gold)" stroke-width="14" stroke-linejoin="round" />
+  <path d="M256 312v102" stroke="url(#gold)" stroke-width="10" stroke-linecap="round" />
+  <path d="M158 318c26 2 52 9 74 20M158 348c26 2 52 9 74 20M354 318c-26 2-52 9-74 20M354 348c-26 2-52 9-74 20" stroke="#E6D4B8" stroke-width="7" stroke-linecap="round" opacity="0.85" />
+</svg>

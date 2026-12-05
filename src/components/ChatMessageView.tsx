@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import ReactMarkdown from 'react-markdown';
 import {
   Copy,
@@ -26,9 +26,46 @@ import {
   BookmarkCheck,
 } from 'lucide-react';
 import { ChatMessage, AppDivision, AttachedImage, GlobalLanguage } from '../types';
-import { exportQnAToPdf, PdfProgressUpdate } from '../utils/pdfExport';
+import type { PdfProgressUpdate } from '../utils/pdfExport';
 import { playRealisticDaeeAudio, stopCurrentAudio } from '../utils/audioPlayer';
+import { safeFetchJson } from '../utils/safeFetch';
+import { apiUrl } from '../utils/apiUrl';
 import { ThinkingProcessCard } from './ThinkingProcessCard';
+
+const MARKDOWN_COMPONENTS: React.ComponentProps<typeof ReactMarkdown>['components'] = {
+  blockquote: ({ children }) => (
+    <blockquote className="my-3 pl-4 border-l-3 border-[#C99C54] bg-[#FAF7F0] py-2 pr-3 rounded-r-lg text-[#3C3830] italic font-serif">
+      {children}
+    </blockquote>
+  ),
+  strong: ({ children }) => (
+    <strong className="font-semibold text-[#163527]">{children}</strong>
+  ),
+  em: ({ children }) => (
+    <em className="italic text-[#3C3E37]">{children}</em>
+  ),
+  h1: ({ children }) => (
+    <h2 className="text-lg font-bold text-[#14342B] font-serif mt-3 mb-2">{children}</h2>
+  ),
+  h2: ({ children }) => (
+    <h3 className="text-base font-bold text-[#14342B] font-serif mt-3 mb-2">{children}</h3>
+  ),
+  h3: ({ children }) => (
+    <h4 className="text-sm font-bold text-[#14342B] mt-2 mb-1">{children}</h4>
+  ),
+  ul: ({ children }) => (
+    <ul className="list-disc pl-5 space-y-1 my-2 text-[#333630]">{children}</ul>
+  ),
+  ol: ({ children }) => (
+    <ol className="list-decimal pl-5 space-y-1 my-2 text-[#333630]">{children}</ol>
+  ),
+  p: ({ children }) => (
+    <p className="mb-2.5 last:mb-0 leading-relaxed">{children}</p>
+  ),
+};
+
+const DRILL_FILTER_REGEX =
+  /(###\s*🎓\s*(?:Training Module & Da'i Drill|Training Module|দাঈ প্রশিক্ষণ ড্রিল)|📌\s*(?:\*\*Key Points:\*\*|Key Points:)|🛡️\s*(?:\*\*Dawah Skill:\*\*|Dawah Skill:)|💬\s*(?:\*\*Practice Question:\*\*|Practice Question:)|✏️\s*(?:\*\*Mini Test:\*\*|Mini Test:))[\s\S]*$/i;
 
 interface ChatMessageViewProps {
   message: ChatMessage;
@@ -44,7 +81,7 @@ interface ChatMessageViewProps {
   isBookmarked?: boolean;
 }
 
-export const ChatMessageView: React.FC<ChatMessageViewProps> = ({
+const ChatMessageViewInner: React.FC<ChatMessageViewProps> = ({
   message,
   questionText,
   division = 'common',
@@ -78,13 +115,10 @@ export const ChatMessageView: React.FC<ChatMessageViewProps> = ({
     message.content.includes('অনুরোধের সীমা');
 
   // For common inquiry division, ensure any training drills are cleanly filtered out
-  const getCleanedContent = (rawText: string) => {
-    if (isDayeeDivision) return rawText;
-    const drillRegex = /(###\s*🎓\s*(?:Training Module & Da'i Drill|Training Module|দাঈ প্রশিক্ষণ ড্রিল)|📌\s*(?:\*\*Key Points:\*\*|Key Points:)|🛡️\s*(?:\*\*Dawah Skill:\*\*|Dawah Skill:)|💬\s*(?:\*\*Practice Question:\*\*|Practice Question:)|✏️\s*(?:\*\*Mini Test:\*\*|Mini Test:))[\s\S]*$/i;
-    return rawText.replace(drillRegex, '').trimEnd();
-  };
-
-  const processedContent = getCleanedContent(message.content);
+  const processedContent = useMemo(() => {
+    if (isDayeeDivision) return message.content;
+    return message.content.replace(DRILL_FILTER_REGEX, '').trimEnd();
+  }, [message.content, isDayeeDivision]);
 
   const handleCopy = async () => {
     try {
@@ -101,6 +135,7 @@ export const ChatMessageView: React.FC<ChatMessageViewProps> = ({
     setIsExportingPdf(true);
     setPdfProgress({ percent: 5, stage: 'পিডিএফ রেন্ডারিং শুরু হচ্ছে...' });
     try {
+      const { exportQnAToPdf } = await import('../utils/pdfExport');
       const q =
         message.associatedQuestion ||
         questionText ||
@@ -191,9 +226,10 @@ export const ChatMessageView: React.FC<ChatMessageViewProps> = ({
         : 'en');
 
     try {
-      const response = await fetch('/api/tts', {
+      const data = await safeFetchJson(apiUrl('/api/tts'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
+        timeoutMs: 13000,
         body: JSON.stringify({
           text: cleanText.slice(0, 800),
           voiceName: 'Charon',
@@ -202,11 +238,6 @@ export const ChatMessageView: React.FC<ChatMessageViewProps> = ({
         }),
       });
 
-      if (!response.ok) {
-        throw new Error('TTS failed');
-      }
-
-      const data = await response.json();
       if (!data.audioBase64) {
         throw new Error('No audio');
       }
@@ -503,39 +534,7 @@ export const ChatMessageView: React.FC<ChatMessageViewProps> = ({
 
         {/* Content body rendered with Markdown */}
         <div className="text-sm sm:text-base leading-relaxed text-[#2C2E2A] space-y-3 prose prose-stone max-w-none">
-          <ReactMarkdown
-            components={{
-              blockquote: ({ children }) => (
-                <blockquote className="my-3 pl-4 border-l-3 border-[#C99C54] bg-[#FAF7F0] py-2 pr-3 rounded-r-lg text-[#3C3830] italic font-serif">
-                  {children}
-                </blockquote>
-              ),
-              strong: ({ children }) => (
-                <strong className="font-semibold text-[#163527]">{children}</strong>
-              ),
-              em: ({ children }) => (
-                <em className="italic text-[#3C3E37]">{children}</em>
-              ),
-              h1: ({ children }) => (
-                <h2 className="text-lg font-bold text-[#14342B] font-serif mt-3 mb-2">{children}</h2>
-              ),
-              h2: ({ children }) => (
-                <h3 className="text-base font-bold text-[#14342B] font-serif mt-3 mb-2">{children}</h3>
-              ),
-              h3: ({ children }) => (
-                <h4 className="text-sm font-bold text-[#14342B] mt-2 mb-1">{children}</h4>
-              ),
-              ul: ({ children }) => (
-                <ul className="list-disc pl-5 space-y-1 my-2 text-[#333630]">{children}</ul>
-              ),
-              ol: ({ children }) => (
-                <ol className="list-decimal pl-5 space-y-1 my-2 text-[#333630]">{children}</ol>
-              ),
-              p: ({ children }) => (
-                <p className="mb-2.5 last:mb-0 leading-relaxed">{children}</p>
-              ),
-            }}
-          >
+          <ReactMarkdown components={MARKDOWN_COMPONENTS}>
             {processedContent}
           </ReactMarkdown>
         </div>
@@ -663,4 +662,16 @@ export const ChatMessageView: React.FC<ChatMessageViewProps> = ({
     </div>
   );
 };
+
+export const ChatMessageView = React.memo(
+  ChatMessageViewInner,
+  (prev, next) =>
+    prev.message === next.message &&
+    prev.isLatest === next.isLatest &&
+    prev.questionText === next.questionText &&
+    prev.division === next.division &&
+    prev.currentLanguage === next.currentLanguage &&
+    prev.isBookmarked === next.isBookmarked &&
+    Boolean(prev.onRetry) === Boolean(next.onRetry)
+);
 

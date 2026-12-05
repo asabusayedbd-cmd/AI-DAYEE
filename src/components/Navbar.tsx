@@ -19,14 +19,11 @@ import {
   History,
   Plus,
   BookmarkCheck,
-  Cloud,
-  RefreshCw,
 } from 'lucide-react';
-import type { User } from 'firebase/auth';
-import { GoogleSignInButton } from './GoogleSignInButton';
 import { AppDivision, GlobalLanguage, ThinkingPowerMode } from '../types';
 import { PdfProgressUpdate } from '../utils/pdfExport';
 import { SUPPORTED_LANGUAGES, getTranslation } from '../utils/i18n';
+import { PWAInstallButton } from './PWAInstallButton';
 import { BrainCircuit, Flame, Zap } from 'lucide-react';
 
 interface NavbarProps {
@@ -63,13 +60,6 @@ interface NavbarProps {
   onSelectLanguage: (lang: GlobalLanguage) => void;
   thinkingMode?: ThinkingPowerMode;
   onSelectThinkingMode?: (mode: ThinkingPowerMode) => void;
-  googleUser?: User | null;
-  needsGoogleAuth?: boolean;
-  isGoogleSigningIn?: boolean;
-  isDriveSyncing?: boolean;
-  isAutoSyncEnabled?: boolean;
-  onGoogleSignIn?: () => void;
-  onOpenDriveSyncModal?: () => void;
 }
 
 export const Navbar: React.FC<NavbarProps> = ({
@@ -106,13 +96,6 @@ export const Navbar: React.FC<NavbarProps> = ({
   onSelectLanguage,
   thinkingMode = 'deep',
   onSelectThinkingMode,
-  googleUser = null,
-  needsGoogleAuth = true,
-  isGoogleSigningIn = false,
-  isDriveSyncing = false,
-  isAutoSyncEnabled = false,
-  onGoogleSignIn,
-  onOpenDriveSyncModal,
 }) => {
   const [isLangOpen, setIsLangOpen] = useState(false);
   const langDropdownRef = useRef<HTMLDivElement>(null);
@@ -550,52 +533,8 @@ export const Navbar: React.FC<NavbarProps> = ({
             </button>
           )}
 
-          {/* Google Sign-In & Drive 5s Auto-Sync */}
-          {googleUser && !needsGoogleAuth ? (
-            <button
-              type="button"
-              id="google-drive-sync-btn"
-              onClick={onOpenDriveSyncModal}
-              title={`Google Drive Sync (${googleUser.email || 'Connected'})`}
-              className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-semibold border transition-all shadow-2xs cursor-pointer ${
-                isAutoSyncEnabled
-                  ? 'bg-[#E2ECE5] text-[#14342B] hover:bg-[#D4E3D8] border-[#A7C8B6]'
-                  : 'bg-[#FAF4E6] text-[#6C5328] hover:bg-[#F2E8D2] border-[#E0C9A6]'
-              }`}
-            >
-              {googleUser.photoURL ? (
-                <img
-                  src={googleUser.photoURL}
-                  alt={googleUser.displayName || 'User'}
-                  referrerPolicy="no-referrer"
-                  className="w-4 h-4 rounded-full object-cover shrink-0"
-                />
-              ) : (
-                <Cloud className="w-3.5 h-3.5 text-[#183B2B] shrink-0" />
-              )}
-              {isDriveSyncing ? (
-                <RefreshCw className="w-3 h-3 animate-spin text-[#183B2B] shrink-0" />
-              ) : (
-                <span
-                  className={`w-2 h-2 rounded-full shrink-0 ${
-                    isAutoSyncEnabled ? 'bg-[#1E6942] animate-pulse' : 'bg-[#B45309]'
-                  }`}
-                />
-              )}
-              <span className="hidden lg:inline font-bold">
-                {isDriveSyncing ? 'Syncing...' : isAutoSyncEnabled ? 'Drive 5s' : 'Drive'}
-              </span>
-            </button>
-          ) : onGoogleSignIn ? (
-            <div className="shrink-0">
-              <GoogleSignInButton
-                onClick={onGoogleSignIn}
-                isLoading={isGoogleSigningIn}
-                compact
-                label="Sign in with Google"
-              />
-            </div>
-          ) : null}
+          {/* In-App PWA Install Button */}
+          <PWAInstallButton />
 
           {/* Reset Dialogue */}
           {messageCount > 0 && (

@@ -1,42 +1,113 @@
-name: Build Android APK & PWA Package
+name: Build Android APK
 
 on:
   push:
     branches: [ main, master ]
+  pull_request:
+    branches: [ main, master ]
   workflow_dispatch:
+    inputs:
+      api_base_url:
+        description: 'Backend API URL used by the Android APK (leave blank for default server)'
+        required: false
+        default: 'https://ais-pre-hljruvpypche5pu3nwzc4k-557500023577.asia-northeast1.run.app'
+      app_name:
+        description: 'Android Launcher App Name'
+        required: false
+        default: "The AI Da'ee"
 
 jobs:
-  build-apk:
+  build-android-apk:
+    name: Compile Installable Android APK
     runs-on: ubuntu-latest
+
     steps:
       - name: Checkout Repository
         uses: actions/checkout@v4
 
-      - name: Set up Node.js
+      - name: Set up Node.js 20
         uses: actions/setup-node@v4
         with:
-          node-version: 20
-          cache: 'npm'
+          node-version: '20'
 
-      - name: Install Dependencies & Build
-        run: |
-          npm install
-          npm run build
+      - name: Install Dependencies
+        run: npm install
 
-      - name: Set up Java JDK 17
+      - name: Build Web & PWA Assets for Android
+        env:
+          VITE_API_BASE_URL: ${{ github.event.inputs.api_base_url || vars.API_BASE_URL || 'https://ais-pre-hljruvpypche5pu3nwzc4k-557500023577.asia-northeast1.run.app' }}
+        run: npm run build:web
+
+      - name: Set up Java JDK 21
         uses: actions/setup-java@v4
         with:
           distribution: 'temurin'
-          java-version: '17'
+          java-version: '21'
 
-      - name: Build Android TWA APK via Bubblewrap
+      - name: Set up Android SDK & Accept Licenses
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android 35 Platform & Build Tools
         run: |
-          npm install -g @pwabuilder/cli || true
-          mkdir -p android-output
-          echo "Web build artifacts ready in dist/ for PWABuilder / Bubblewrap APK packaging."
+          yes | sdkmanager --licenses >/dev/null 2>&1 || true
+          sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.0"
 
-      - name: Upload Web Dist Artifact
+      - name: Generate & Sync Capacitor Android Project
+        env:
+          CI: 'true'
+          ANDROID_APP_NAME: ${{ github.event.inputs.app_name || "The AI Da'ee" }}
+        run: |
+          rm -rf android
+          npx cap add android
+          npx cap sync android
+          node scripts/prepare-android.mjs
+          chmod +x android/gradlew
+
+      - name: Build Installable Debug APK via Gradle
+        working-directory: android
+        run: ./gradlew assembleDebug --no-daemon --stacktrace
+
+      - name: Build Signed Release APK (If Keystore Secrets Configured)
+        working-directory: android
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -n "${ANDROID_KEYSTORE_BASE64:-}" ]; then
+            echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > app/release-keystore.jks
+            ./gradlew assembleRelease --no-daemon \
+              -Pandroid.injected.signing.store.file=app/release-keystore.jks \
+              -Pandroid.injected.signing.store.password="$ANDROID_KEYSTORE_PASSWORD" \
+              -Pandroid.injected.signing.key.alias="$ANDROID_KEY_ALIAS" \
+              -Pandroid.injected.signing.key.password="$ANDROID_KEY_PASSWORD"
+            rm -f app/release-keystore.jks
+          else
+            echo "No signing keystore secrets configured; skipping signed release build (debug APK is ready to install)."
+          fi
+
+      - name: Package & Verify Final APK Artifacts
+        run: |
+          mkdir -p apk-output
+          DEBUG_APK="android/app/build/outputs/apk/debug/app-debug.apk"
+          if [ ! -f "$DEBUG_APK" ]; then
+            echo "ERROR: Debug APK not found at $DEBUG_APK"
+            exit 1
+          fi
+          cp "$DEBUG_APK" "apk-output/the-ai-daee-debug.apk"
+
+          RELEASE_APK="android/app/build/outputs/apk/release/app-release.apk"
+          if [ -f "$RELEASE_APK" ]; then
+            cp "$RELEASE_APK" "apk-output/the-ai-daee-release.apk"
+          fi
+
+          ls -lh apk-output/
+
+      - name: Upload Android APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: the-ai-daee-web-distribution
-          path: dist/
+          name: the-ai-daee-android-apk
+          path: apk-output/*.apk
+          if-no-files-found: error
+          retention-days: 30

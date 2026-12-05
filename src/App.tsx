@@ -1,60 +1,43 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect, useCallback, lazy, Suspense } from 'react';
 import { Navbar } from './components/Navbar';
 import { ChatMessageView } from './components/ChatMessageView';
 import { ScenarioSelector } from './components/ScenarioSelector';
 import { DivisionSwitcher } from './components/DivisionSwitcher';
 import { InputBar } from './components/InputBar';
-import { SakinahModal } from './components/SakinahModal';
-import { ScholarlyMethodologyModal } from './components/ScholarlyMethodologyModal';
-import { CrisisHelpModal } from './components/CrisisHelpModal';
 import { CrisisBanner } from './components/CrisisBanner';
-import { DawahAcademyModal } from './components/DawahAcademyModal';
-import { TruthOfIslamModal } from './components/TruthOfIslamModal';
-import { ComparativeReligionModal } from './components/ComparativeReligionModal';
-import { ScienceAndReasonModal } from './components/ScienceAndReasonModal';
-import { HikmahDawahModal } from './components/HikmahDawahModal';
-import { LiveVoiceDawahModal } from './components/LiveVoiceDawahModal';
-import { PeaceOfIslamGlobalModal } from './components/PeaceOfIslamGlobalModal';
-import { InternationalDawahModal } from './components/InternationalDawahModal';
-import { SpecialtiesHubModal } from './components/SpecialtiesHubModal';
-import { IslamicUniversityModal } from './components/IslamicUniversityModal';
-import { ChatHistoryModal } from './components/ChatHistoryModal';
-import { SavedKnowledgeModal } from './components/SavedKnowledgeModal';
-import type { User } from 'firebase/auth';
-import { GoogleDriveSyncModal, PendingDriveAction } from './components/GoogleDriveSyncModal';
-import { GoogleSignInButton } from './components/GoogleSignInButton';
 import { ISLAMIC_SPECIALTIES } from './data/specialtiesData';
-import { SavedKnowledgeBookmark, loadSavedBookmarks, addBookmark, removeBookmark, saveBookmarks } from './utils/bookmarks';
+import { SavedKnowledgeBookmark, loadSavedBookmarks, addBookmark, removeBookmark } from './utils/bookmarks';
 import { ChatMessage, PromptTemplate, AppDivision, GlobalLanguage, ThinkingPowerMode, AttachedImage, ChatSession, UniversityStudentProfile } from './types';
-import { loadStudentProfile, saveStudentProfile } from './utils/universityStorage';
-import { exportConversationToPdf, PdfProgressUpdate } from './utils/pdfExport';
+import { loadStudentProfile } from './utils/universityStorage';
+import type { PdfProgressUpdate } from './utils/pdfExport';
 import { getTranslation } from './utils/i18n';
+import { safeFetchJson } from './utils/safeFetch';
+import { apiUrl } from './utils/apiUrl';
+import { OfflineIndicator } from './components/OfflineIndicator';
 import {
   loadChatSessions,
-  saveChatSessions,
   saveOrUpdateSession,
   createNewSession,
   getCurrentSessionId,
   saveCurrentSessionId,
 } from './utils/chatHistory';
-import {
-  AUTO_SYNC_INTERVAL_MS,
-  DriveAccountBackupPayload,
-  DriveAuthExpiredError,
-  DriveFileMetadata,
-  buildBackupPayload,
-  computeSyncFingerprint,
-  deleteDriveBackupFile,
-  findDriveBackupFile,
-  getAccessToken,
-  googleSignIn,
-  initAuth,
-  logout as googleLogout,
-  mergeDriveAndLocalData,
-  readDriveBackupFile,
-  upsertDriveBackupFile,
-} from './utils/googleDriveSync';
-import { BookOpen, ShieldAlert, Sparkles, MessageSquareHeart, GraduationCap, Compass, Scale, Atom, BrainCircuit, FileDown, Loader2, CheckCircle2, Mic, Lightbulb, Heart, Globe2, Layers, History, Plus, Cloud } from 'lucide-react';
+import { BookOpen, ShieldAlert, Sparkles, GraduationCap, Compass, Scale, Atom, BrainCircuit, FileDown, Loader2, CheckCircle2, Mic, Globe2, Layers, History, Plus } from 'lucide-react';
+
+const SakinahModal = lazy(() => import('./components/SakinahModal').then((m) => ({ default: m.SakinahModal })));
+const ScholarlyMethodologyModal = lazy(() => import('./components/ScholarlyMethodologyModal').then((m) => ({ default: m.ScholarlyMethodologyModal })));
+const CrisisHelpModal = lazy(() => import('./components/CrisisHelpModal').then((m) => ({ default: m.CrisisHelpModal })));
+const DawahAcademyModal = lazy(() => import('./components/DawahAcademyModal').then((m) => ({ default: m.DawahAcademyModal })));
+const TruthOfIslamModal = lazy(() => import('./components/TruthOfIslamModal').then((m) => ({ default: m.TruthOfIslamModal })));
+const ComparativeReligionModal = lazy(() => import('./components/ComparativeReligionModal').then((m) => ({ default: m.ComparativeReligionModal })));
+const ScienceAndReasonModal = lazy(() => import('./components/ScienceAndReasonModal').then((m) => ({ default: m.ScienceAndReasonModal })));
+const HikmahDawahModal = lazy(() => import('./components/HikmahDawahModal').then((m) => ({ default: m.HikmahDawahModal })));
+const LiveVoiceDawahModal = lazy(() => import('./components/LiveVoiceDawahModal').then((m) => ({ default: m.LiveVoiceDawahModal })));
+const PeaceOfIslamGlobalModal = lazy(() => import('./components/PeaceOfIslamGlobalModal').then((m) => ({ default: m.PeaceOfIslamGlobalModal })));
+const InternationalDawahModal = lazy(() => import('./components/InternationalDawahModal').then((m) => ({ default: m.InternationalDawahModal })));
+const SpecialtiesHubModal = lazy(() => import('./components/SpecialtiesHubModal').then((m) => ({ default: m.SpecialtiesHubModal })));
+const IslamicUniversityModal = lazy(() => import('./components/IslamicUniversityModal').then((m) => ({ default: m.IslamicUniversityModal })));
+const ChatHistoryModal = lazy(() => import('./components/ChatHistoryModal').then((m) => ({ default: m.ChatHistoryModal })));
+const SavedKnowledgeModal = lazy(() => import('./components/SavedKnowledgeModal').then((m) => ({ default: m.SavedKnowledgeModal })));
 
 const CRISIS_TRIGGER_WORDS = [
   'suicide',
@@ -113,55 +96,25 @@ export default function App() {
   const [voiceInitialTopic, setVoiceInitialTopic] = useState('');
   const [universityProfile, setUniversityProfile] = useState<UniversityStudentProfile>(() => loadStudentProfile());
 
-  // Google Account & Drive 5s Auto-Sync State
-  const [googleUser, setGoogleUser] = useState<User | null>(null);
-  const [needsGoogleAuth, setNeedsGoogleAuth] = useState<boolean>(true);
-  const [isGoogleSigningIn, setIsGoogleSigningIn] = useState<boolean>(false);
-  const [isDriveSyncModalOpen, setIsDriveSyncModalOpen] = useState<boolean>(false);
-  const [isAutoSyncEnabled, setIsAutoSyncEnabled] = useState<boolean>(false);
-  const [isDriveSyncing, setIsDriveSyncing] = useState<boolean>(false);
-  const [lastSyncedAt, setLastSyncedAt] = useState<number | null>(null);
-  const [nextSyncInSeconds, setNextSyncInSeconds] = useState<number>(5);
-  const [syncError, setSyncError] = useState<string | null>(null);
-  const [driveFileMeta, setDriveFileMeta] = useState<DriveFileMetadata | null>(null);
-  const [remoteBackupPreview, setRemoteBackupPreview] = useState<DriveAccountBackupPayload | null>(null);
-  const [pendingDriveAction, setPendingDriveAction] = useState<PendingDriveAction | null>(null);
-
-  const driveFileIdRef = useRef<string | null>(null);
-  const lastSyncedFingerprintRef = useRef<string | null>(null);
-  const syncInFlightRef = useRef<boolean>(false);
-  const latestStateRef = useRef({
-    sessions,
-    bookmarks,
-    universityProfile,
-    currentSessionId,
-    activeDivision,
-    currentLanguage,
-    thinkingMode,
-    activeSpecialtyId,
-    googleUser,
-  });
-
-  latestStateRef.current = {
-    sessions,
-    bookmarks,
-    universityProfile,
-    currentSessionId,
-    activeDivision,
-    currentLanguage,
-    thinkingMode,
-    activeSpecialtyId,
-    googleUser,
-  };
-
   const messagesEndRef = useRef<HTMLDivElement>(null);
-
-  const scrollToBottom = () => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  };
+  const scrollRafRef = useRef<number | null>(null);
 
   useEffect(() => {
-    scrollToBottom();
+    if (messages.length === 0) return;
+    if (scrollRafRef.current !== null) return;
+    scrollRafRef.current = requestAnimationFrame(() => {
+      scrollRafRef.current = null;
+      messagesEndRef.current?.scrollIntoView({
+        behavior: isLoading ? 'auto' : 'smooth',
+        block: 'end',
+      });
+    });
+    return () => {
+      if (scrollRafRef.current !== null) {
+        cancelAnimationFrame(scrollRafRef.current);
+        scrollRafRef.current = null;
+      }
+    };
   }, [messages, isLoading]);
 
   // Sync document language and text direction for RTL languages (Arabic/Urdu)
@@ -183,9 +136,10 @@ export default function App() {
     }
   }, []);
 
-  // Auto-save active conversation to chat history
+  // Auto-save active conversation to chat history (deferred while streaming to avoid localStorage UI stalls)
   useEffect(() => {
-    if (messages.length > 0) {
+    if (messages.length === 0) return;
+    const persistSession = () => {
       const { sessions: updatedSessions } = saveOrUpdateSession(
         currentSessionId,
         messages,
@@ -194,359 +148,21 @@ export default function App() {
         activeSpecialtyId
       );
       setSessions(updatedSessions);
-    }
-  }, [messages, activeDivision, currentLanguage, activeSpecialtyId, currentSessionId]);
-
-  // Initialize Firebase Google Auth listener (in-memory access token only)
-  useEffect(() => {
-    const unsubscribe = initAuth(
-      (user) => {
-        setGoogleUser(user);
-        setNeedsGoogleAuth(false);
-        setSyncError(null);
-      },
-      (user) => {
-        setGoogleUser(user);
-        setNeedsGoogleAuth(true);
-        setIsAutoSyncEnabled(false);
-      }
-    );
-    return () => unsubscribe();
-  }, []);
-
-  const applyRestoredState = (restored: {
-    sessions: ChatSession[];
-    bookmarks: SavedKnowledgeBookmark[];
-    universityProfile: UniversityStudentProfile;
-    currentSessionId: string;
-    preferences?: {
-      division: AppDivision;
-      language: GlobalLanguage;
-      thinkingMode: ThinkingPowerMode;
-      activeSpecialtyId: string | null;
     };
-  }) => {
-    saveChatSessions(restored.sessions);
-    setSessions(restored.sessions);
-
-    saveBookmarks(restored.bookmarks);
-    setBookmarks(restored.bookmarks);
-
-    saveStudentProfile(restored.universityProfile);
-    setUniversityProfile(restored.universityProfile);
-
-    const activeSess =
-      restored.sessions.find((s) => s.id === restored.currentSessionId) || restored.sessions[0];
-    if (activeSess) {
-      setCurrentSessionId(activeSess.id);
-      saveCurrentSessionId(activeSess.id);
-      setMessages(activeSess.messages || []);
-    }
-
-    if (restored.preferences) {
-      setActiveDivision(restored.preferences.division || 'common');
-      setCurrentLanguage(restored.preferences.language || 'bn');
-      setThinkingMode(restored.preferences.thinkingMode || 'deep');
-      setActiveSpecialtyId(restored.preferences.activeSpecialtyId ?? null);
-    }
-  };
-
-  const performDriveUploadSync = async (forceUpload = false): Promise<void> => {
-    if (syncInFlightRef.current) return;
-    const token = await getAccessToken();
-    const state = latestStateRef.current;
-    if (!token || !state.googleUser) {
-      setNeedsGoogleAuth(true);
-      setIsAutoSyncEnabled(false);
+    if (!isLoading) {
+      persistSession();
       return;
     }
-
-    const prefs = {
-      division: state.activeDivision,
-      language: state.currentLanguage,
-      thinkingMode: state.thinkingMode,
-      activeSpecialtyId: state.activeSpecialtyId,
-    };
-
-    const fingerprint = computeSyncFingerprint({
-      currentSessionId: state.currentSessionId,
-      sessions: state.sessions,
-      bookmarks: state.bookmarks,
-      universityProfile: state.universityProfile,
-      preferences: prefs,
-    });
-
-    if (!forceUpload && fingerprint === lastSyncedFingerprintRef.current) {
-      return;
-    }
-
-    syncInFlightRef.current = true;
-    setIsDriveSyncing(true);
-    setSyncError(null);
-
-    try {
-      const payload = buildBackupPayload({
-        accountEmail: state.googleUser.email || '',
-        currentSessionId: state.currentSessionId,
-        sessions: state.sessions,
-        bookmarks: state.bookmarks,
-        universityProfile: state.universityProfile,
-        preferences: prefs,
-      });
-
-      if (!driveFileIdRef.current) {
-        const existing = await findDriveBackupFile(token);
-        if (existing) {
-          driveFileIdRef.current = existing.id;
-        }
-      }
-
-      const savedMeta = await upsertDriveBackupFile(token, payload, driveFileIdRef.current);
-      driveFileIdRef.current = savedMeta.id;
-      setDriveFileMeta(savedMeta);
-      setRemoteBackupPreview(payload);
-      lastSyncedFingerprintRef.current = fingerprint;
-      setLastSyncedAt(Date.now());
-    } catch (err: unknown) {
-      if (err instanceof DriveAuthExpiredError) {
-        setNeedsGoogleAuth(true);
-        setIsAutoSyncEnabled(false);
-        setSyncError('গুগল ড্রাইভ সেশনের মেয়াদ শেষ হয়েছে। পুনরায় Sign in with Google করুন।');
-      } else {
-        setSyncError(err instanceof Error ? err.message : 'Google Drive sync failed.');
-      }
-    } finally {
-      syncInFlightRef.current = false;
-      setIsDriveSyncing(false);
-    }
-  };
-
-  // 5-Second Automatic Google Drive Sync & Countdown Loop
-  useEffect(() => {
-    if (!isAutoSyncEnabled || !googleUser || needsGoogleAuth) {
-      setNextSyncInSeconds(5);
-      return;
-    }
-
-    let secondsLeft = AUTO_SYNC_INTERVAL_MS / 1000;
-    setNextSyncInSeconds(secondsLeft);
-
-    const countdownInterval = setInterval(() => {
-      secondsLeft -= 1;
-      if (secondsLeft <= 0) {
-        secondsLeft = AUTO_SYNC_INTERVAL_MS / 1000;
-        void performDriveUploadSync(false);
-      }
-      setNextSyncInSeconds(secondsLeft);
-    }, 1000);
-
-    return () => clearInterval(countdownInterval);
-  }, [isAutoSyncEnabled, googleUser, needsGoogleAuth]);
-
-  const handleGoogleSignIn = async () => {
-    setIsGoogleSigningIn(true);
-    setSyncError(null);
-    try {
-      const result = await googleSignIn();
-      if (!result) return;
-      setGoogleUser(result.user);
-      setNeedsGoogleAuth(false);
-
-      // Inspect existing Drive backup read-only (no write until user confirms)
-      let existingFile: DriveFileMetadata | null = null;
-      let preview: DriveAccountBackupPayload | null = null;
-      try {
-        existingFile = await findDriveBackupFile(result.accessToken);
-        if (existingFile) {
-          driveFileIdRef.current = existingFile.id;
-          setDriveFileMeta(existingFile);
-          preview = await readDriveBackupFile(result.accessToken, existingFile.id);
-          setRemoteBackupPreview(preview);
-        } else {
-          driveFileIdRef.current = null;
-          setDriveFileMeta(null);
-          setRemoteBackupPreview(null);
-        }
-      } catch (inspectErr: unknown) {
-        if (inspectErr instanceof DriveAuthExpiredError) {
-          setNeedsGoogleAuth(true);
-          return;
-        }
-        setSyncError(inspectErr instanceof Error ? inspectErr.message : 'Could not inspect Google Drive backup.');
-      }
-
-      setPendingDriveAction({
-        type: 'enable_autosync',
-        hasExistingRemote: Boolean(existingFile),
-      });
-      setIsDriveSyncModalOpen(true);
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'Google Sign-In cancelled or failed.';
-      setSyncError(msg);
-      setIsDriveSyncModalOpen(true);
-    } finally {
-      setIsGoogleSigningIn(false);
-    }
-  };
-
-  const handleGoogleSignOut = async () => {
-    setIsAutoSyncEnabled(false);
-    await googleLogout();
-    setGoogleUser(null);
-    setNeedsGoogleAuth(true);
-    setDriveFileMeta(null);
-    setRemoteBackupPreview(null);
-    setPendingDriveAction(null);
-    driveFileIdRef.current = null;
-    lastSyncedFingerprintRef.current = null;
-  };
-
-  const handleConfirmEnableAutoSync = async () => {
-    await performDriveUploadSync(true);
-    setIsAutoSyncEnabled(true);
-    setPendingDriveAction(null);
-  };
-
-  const handleConfirmManualSync = async () => {
-    await performDriveUploadSync(true);
-    setPendingDriveAction(null);
-  };
-
-  const handleConfirmMergeRestore = async () => {
-    const token = await getAccessToken();
-    if (!token) {
-      setNeedsGoogleAuth(true);
-      setPendingDriveAction(null);
-      return;
-    }
-    setIsDriveSyncing(true);
-    setSyncError(null);
-    try {
-      const meta = driveFileMeta || (await findDriveBackupFile(token));
-      if (meta) {
-        const remote = await readDriveBackupFile(token, meta.id);
-        if (remote) {
-          const state = latestStateRef.current;
-          const merged = mergeDriveAndLocalData(
-            {
-              sessions: state.sessions,
-              bookmarks: state.bookmarks,
-              universityProfile: state.universityProfile,
-              currentSessionId: state.currentSessionId,
-              preferences: {
-                division: state.activeDivision,
-                language: state.currentLanguage,
-                thinkingMode: state.thinkingMode,
-                activeSpecialtyId: state.activeSpecialtyId,
-              },
-            },
-            remote
-          );
-          applyRestoredState(merged);
-          latestStateRef.current = {
-            ...latestStateRef.current,
-            sessions: merged.sessions,
-            bookmarks: merged.bookmarks,
-            universityProfile: merged.universityProfile,
-            currentSessionId: merged.currentSessionId,
-            activeDivision: merged.preferences.division,
-            currentLanguage: merged.preferences.language,
-            thinkingMode: merged.preferences.thinkingMode,
-            activeSpecialtyId: merged.preferences.activeSpecialtyId,
-          };
-        }
-      }
-      setIsDriveSyncing(false);
-      await performDriveUploadSync(true);
-      setIsAutoSyncEnabled(true);
-      setPendingDriveAction(null);
-    } catch (err: unknown) {
-      if (err instanceof DriveAuthExpiredError) {
-        setNeedsGoogleAuth(true);
-        setIsAutoSyncEnabled(false);
-      }
-      setSyncError(err instanceof Error ? err.message : 'Failed to merge Google Drive backup.');
-      setIsDriveSyncing(false);
-    }
-  };
-
-  const handleConfirmReplaceRestore = async () => {
-    const token = await getAccessToken();
-    if (!token) {
-      setNeedsGoogleAuth(true);
-      setPendingDriveAction(null);
-      return;
-    }
-    setIsDriveSyncing(true);
-    setSyncError(null);
-    try {
-      const meta = driveFileMeta || (await findDriveBackupFile(token));
-      if (meta) {
-        const remote = await readDriveBackupFile(token, meta.id);
-        if (remote) {
-          applyRestoredState({
-            sessions: remote.sessions || [],
-            bookmarks: remote.bookmarks || [],
-            universityProfile: remote.universityProfile || loadStudentProfile(),
-            currentSessionId: remote.currentSessionId || createNewSession().id,
-            preferences: remote.preferences,
-          });
-          lastSyncedFingerprintRef.current = computeSyncFingerprint({
-            currentSessionId: remote.currentSessionId,
-            sessions: remote.sessions || [],
-            bookmarks: remote.bookmarks || [],
-            universityProfile: remote.universityProfile,
-            preferences: remote.preferences,
-          });
-          setLastSyncedAt(Date.now());
-        }
-      }
-      setPendingDriveAction(null);
-    } catch (err: unknown) {
-      if (err instanceof DriveAuthExpiredError) {
-        setNeedsGoogleAuth(true);
-      }
-      setSyncError(err instanceof Error ? err.message : 'Failed to restore from Google Drive.');
-    } finally {
-      setIsDriveSyncing(false);
-    }
-  };
-
-  const handleConfirmDeleteBackup = async () => {
-    const token = await getAccessToken();
-    if (!token) {
-      setNeedsGoogleAuth(true);
-      setPendingDriveAction(null);
-      return;
-    }
-    setIsDriveSyncing(true);
-    setSyncError(null);
-    try {
-      const targetId = driveFileIdRef.current || driveFileMeta?.id;
-      if (targetId) {
-        await deleteDriveBackupFile(token, targetId);
-      }
-      driveFileIdRef.current = null;
-      lastSyncedFingerprintRef.current = null;
-      setDriveFileMeta(null);
-      setRemoteBackupPreview(null);
-      setIsAutoSyncEnabled(false);
-      setPendingDriveAction(null);
-    } catch (err: unknown) {
-      if (err instanceof DriveAuthExpiredError) {
-        setNeedsGoogleAuth(true);
-      }
-      setSyncError(err instanceof Error ? err.message : 'Failed to delete Google Drive backup.');
-    } finally {
-      setIsDriveSyncing(false);
-    }
-  };
+    const timer = setTimeout(persistSession, 1200);
+    return () => clearTimeout(timer);
+  }, [messages, activeDivision, currentLanguage, activeSpecialtyId, currentSessionId, isLoading]);
 
   const handleExportFullConversation = async () => {
     if (messages.length === 0 || isExportingFullChat) return;
     setIsExportingFullChat(true);
     setFullChatExportProgress({ stage: 'উদ্যোগ নেওয়া হচ্ছে...', percent: 10 });
     try {
+      const { exportConversationToPdf } = await import('./utils/pdfExport');
       const firstUserMsg = messages.find((m) => m.role === 'user')?.content || '';
       const sessionTitle = firstUserMsg
         ? `ইসলামিক সংলাপ ও গবেষণা: ${firstUserMsg.slice(0, 40)}`
@@ -628,13 +244,15 @@ export default function App() {
 
     try {
       let receivedAnyAnswerToken = false;
+      const clientWatchdogMs =
+        activeThinkingMode === 'ultra' ? 36000 : activeThinkingMode === 'standard' ? 24000 : 30000;
       answerTimeoutId = setTimeout(() => {
         if (!receivedAnyAnswerToken && !sseWatchdogController.signal.aborted) {
           sseWatchdogController.abort();
         }
-      }, 45000);
+      }, clientWatchdogMs);
 
-      const response = await fetch('/api/chat', {
+      const response = await fetch(apiUrl('/api/chat'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         signal: sseWatchdogController.signal,
@@ -651,8 +269,9 @@ export default function App() {
         }),
       });
 
-      if (!response.ok) {
-        throw new Error(`Server returned ${response.status}`);
+      const contentType = response.headers.get('content-type') || '';
+      if (!response.ok || contentType.includes('text/html')) {
+        throw new Error(`Server returned ${response.status} (${contentType || 'unknown content-type'})`);
       }
 
       if (!response.body) {
@@ -665,6 +284,53 @@ export default function App() {
       let accumulatedThought = '';
       let sseBuffer = '';
       let streamFinished = false;
+      let latestModel: string | undefined;
+      let latestSwitched: boolean | undefined;
+      let latestThinkingDone = false;
+      let latestThinkingDuration: number | undefined;
+      let latestThinkingMode: ThinkingPowerMode = activeThinkingMode;
+      let pendingFrameId: number | null = null;
+      let hasPendingPatch = false;
+
+      const applyStreamPatch = () => {
+        pendingFrameId = null;
+        if (!hasPendingPatch) return;
+        hasPendingPatch = false;
+        const snapshotText = accumulatedText;
+        const snapshotThought = accumulatedThought;
+        const snapshotModel = latestModel;
+        const snapshotSwitched = latestSwitched;
+        const snapshotThinkingDone = latestThinkingDone;
+        const snapshotThinkingDuration = latestThinkingDuration;
+        const snapshotThinkingMode = latestThinkingMode;
+
+        setMessages((prev) =>
+          prev.map((msg) =>
+            msg.id === assistantPlaceholderId
+              ? {
+                  ...msg,
+                  content: snapshotText,
+                  thinkingProcess: snapshotThought,
+                  modelUsed: snapshotModel || msg.modelUsed,
+                  switchedDueToTraffic: snapshotSwitched ?? msg.switchedDueToTraffic,
+                  isThinkingActive: !snapshotThinkingDone && !snapshotText,
+                  thinkingDurationSeconds:
+                    snapshotThinkingDuration !== undefined
+                      ? snapshotThinkingDuration
+                      : msg.thinkingDurationSeconds,
+                  thinkingMode: snapshotThinkingMode || msg.thinkingMode,
+                }
+              : msg
+          )
+        );
+      };
+
+      const scheduleStreamPatch = () => {
+        hasPendingPatch = true;
+        if (pendingFrameId === null) {
+          pendingFrameId = requestAnimationFrame(applyStreamPatch);
+        }
+      };
 
       const processSseLine = (line: string) => {
         const trimmed = line.trim();
@@ -679,32 +345,16 @@ export default function App() {
           const parsed = JSON.parse(dataStr);
           if (parsed.thought) {
             accumulatedThought += parsed.thought;
-            setMessages((prev) =>
-              prev.map((msg) =>
-                msg.id === assistantPlaceholderId
-                  ? {
-                      ...msg,
-                      thinkingProcess: accumulatedThought,
-                      isThinkingActive: true,
-                      thinkingMode: parsed.thinkingMode || msg.thinkingMode,
-                    }
-                  : msg
-              )
-            );
+            if (parsed.thinkingMode) latestThinkingMode = parsed.thinkingMode;
+            scheduleStreamPatch();
           }
           if (parsed.thinkingDone) {
-            setMessages((prev) =>
-              prev.map((msg) =>
-                msg.id === assistantPlaceholderId
-                  ? {
-                      ...msg,
-                      isThinkingActive: false,
-                      thinkingDurationSeconds: parsed.thinkingDurationSeconds,
-                      thinkingMode: parsed.thinkingMode || msg.thinkingMode,
-                    }
-                  : msg
-              )
-            );
+            latestThinkingDone = true;
+            if (parsed.thinkingDurationSeconds !== undefined) {
+              latestThinkingDuration = parsed.thinkingDurationSeconds;
+            }
+            if (parsed.thinkingMode) latestThinkingMode = parsed.thinkingMode;
+            scheduleStreamPatch();
           }
           if (parsed.text) {
             if (!receivedAnyAnswerToken) {
@@ -715,33 +365,19 @@ export default function App() {
               }
             }
             accumulatedText += parsed.text;
-            setMessages((prev) =>
-              prev.map((msg) =>
-                msg.id === assistantPlaceholderId
-                  ? {
-                      ...msg,
-                      content: accumulatedText,
-                      modelUsed: parsed.model || msg.modelUsed,
-                      switchedDueToTraffic: parsed.switched ?? msg.switchedDueToTraffic,
-                      isThinkingActive: false,
-                      thinkingMode: parsed.thinkingMode || msg.thinkingMode,
-                    }
-                  : msg
-              )
-            );
+            latestThinkingDone = true;
+            if (parsed.model) latestModel = parsed.model;
+            if (parsed.switched !== undefined) latestSwitched = parsed.switched;
+            if (parsed.thinkingMode) latestThinkingMode = parsed.thinkingMode;
+            scheduleStreamPatch();
           } else if (parsed.error) {
             if (!accumulatedText.trim() && !accumulatedThought.trim()) {
               streamFatalError = parsed.error;
             } else {
               const notice = parsed.error;
               accumulatedText = `${accumulatedText}\n\n*[বিজ্ঞপ্তি: ${notice}]*`;
-              setMessages((prev) =>
-                prev.map((msg) =>
-                  msg.id === assistantPlaceholderId
-                    ? { ...msg, content: accumulatedText, isThinkingActive: false }
-                    : msg
-                )
-              );
+              latestThinkingDone = true;
+              scheduleStreamPatch();
             }
           }
         } catch {
@@ -753,24 +389,32 @@ export default function App() {
         }
       };
 
-      while (!streamFinished) {
-        const { value, done } = await reader.read();
-        if (done) {
-          sseBuffer += decoder.decode();
-          if (sseBuffer.trim()) {
-            processSseLine(sseBuffer);
+      try {
+        while (!streamFinished) {
+          const { value, done } = await reader.read();
+          if (done) {
+            sseBuffer += decoder.decode();
+            if (sseBuffer.trim()) {
+              processSseLine(sseBuffer);
+            }
+            break;
           }
-          break;
-        }
 
-        sseBuffer += decoder.decode(value, { stream: true });
-        const lines = sseBuffer.split('\n');
-        sseBuffer = lines.pop() ?? '';
+          sseBuffer += decoder.decode(value, { stream: true });
+          const lines = sseBuffer.split('\n');
+          sseBuffer = lines.pop() ?? '';
 
-        for (const line of lines) {
-          processSseLine(line);
-          if (streamFinished) break;
+          for (const line of lines) {
+            processSseLine(line);
+            if (streamFinished) break;
+          }
         }
+      } finally {
+        if (pendingFrameId !== null) {
+          cancelAnimationFrame(pendingFrameId);
+          pendingFrameId = null;
+        }
+        applyStreamPatch();
       }
 
       if (answerTimeoutId) {
@@ -788,9 +432,10 @@ export default function App() {
       }
       console.error('Error during chat stream:', err);
       try {
-        const fallbackRes = await fetch('/api/chat-sync', {
+        const fallbackData = await safeFetchJson(apiUrl('/api/chat-sync'), {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
+          timeoutMs: 18000,
           body: JSON.stringify({
             messages: newHistory.map((m) => ({
               role: m.role,
@@ -803,7 +448,6 @@ export default function App() {
             specialtyId: activeSpecialtyId || undefined,
           }),
         });
-        const fallbackData = await fallbackRes.json();
         if (fallbackData.text) {
           setMessages((prev) =>
             prev.map((msg) =>
@@ -854,15 +498,15 @@ export default function App() {
     handleSendMessage(prompt.prompt);
   };
 
-  const handleExplainSimply = (topic: string) => {
+  const handleExplainSimply = useCallback((topic: string) => {
     const prompt = `[💡 সহজ ভাষায় ব্যাখ্যা ও উদাহরণ মোড]:\n"${topic}"\n\n(অনুগ্রহ করে কোনো জটিল বা দুর্বোধ্য পরিভাষা ছাড়া, একদম সহজ প্রাঞ্জল বাংলা ও প্রাত্যহিক জীবনের বাস্তব উপমা দিয়ে যেকোনো সাধারণ মানুষ ও অমুসলিম যাতে সহজে বুঝতে পারে সেভাবে বুঝিয়ে বলুন)`;
     handleSendMessage(prompt);
-  };
+  }, [handleSendMessage]);
 
-  const handleOpenVoiceDawah = (topic?: string) => {
+  const handleOpenVoiceDawah = useCallback((topic?: string) => {
     setVoiceInitialTopic(topic || '');
     setIsVoiceDawahOpen(true);
-  };
+  }, []);
 
   const handleSelectSession = (session: ChatSession) => {
     setCurrentSessionId(session.id);
@@ -933,13 +577,6 @@ export default function App() {
         onSelectLanguage={setCurrentLanguage}
         thinkingMode={thinkingMode}
         onSelectThinkingMode={setThinkingMode}
-        googleUser={googleUser}
-        needsGoogleAuth={needsGoogleAuth}
-        isGoogleSigningIn={isGoogleSigningIn}
-        isDriveSyncing={isDriveSyncing}
-        isAutoSyncEnabled={isAutoSyncEnabled}
-        onGoogleSignIn={handleGoogleSignIn}
-        onOpenDriveSyncModal={() => setIsDriveSyncModalOpen(true)}
       />
 
       {/* Compassionate Crisis Banner if detected */}
@@ -1096,45 +733,6 @@ export default function App() {
                 </div>
               )}
 
-              {/* Google Account & Drive 5s Auto-Sync Banner */}
-              <div className="mt-4 pt-4 border-t border-[#EAE2D2] flex flex-wrap items-center justify-between gap-3 text-left bg-[#FBF9F5] px-4 py-3 rounded-2xl border border-[#EAE2D2]">
-                <div className="flex items-center gap-2.5 min-w-0">
-                  <div className="w-8 h-8 rounded-xl bg-[#E2ECE5] text-[#14342B] flex items-center justify-center shrink-0">
-                    <Cloud className="w-4 h-4" />
-                  </div>
-                  <div className="min-w-0">
-                    <p className="text-xs font-bold text-[#14342B] truncate">
-                      {googleUser && !needsGoogleAuth
-                        ? `${googleUser.displayName || googleUser.email}`
-                        : 'গুগল ড্রাইভ অটো-সেভ (৫ সেকেন্ড সিঙ্ক)'}
-                    </p>
-                    <p className="text-[11px] text-[#5E6458] truncate">
-                      {googleUser && !needsGoogleAuth
-                        ? isAutoSyncEnabled
-                          ? `প্রতি ৫ সেকেন্ডে অটো-সিঙ্ক সক্রিয় (পরবর্তী চেক ${nextSyncInSeconds}s)`
-                          : 'অ্যাকাউন্ট সংযুক্ত — ৫ সেকেন্ড অটো-সিঙ্ক চালু করতে ক্লিক করুন'
-                        : 'সব চ্যাট, বুকমার্ক ও বিশ্ববিদ্যালয় প্রগ্রেস প্রতি ৫ সেকেন্ডে গুগল ড্রাইভে সেভ রাখুন'}
-                    </p>
-                  </div>
-                </div>
-                {googleUser && !needsGoogleAuth ? (
-                  <button
-                    type="button"
-                    onClick={() => setIsDriveSyncModalOpen(true)}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-[#14342B] text-[#FAF7F0] hover:bg-[#1E4D3E] cursor-pointer shrink-0"
-                  >
-                    <Cloud className="w-3.5 h-3.5 text-[#E6D4B8]" />
-                    <span>{isAutoSyncEnabled ? 'সিঙ্ক স্ট্যাটাস ও সেটিংস' : 'অটো-সিঙ্ক চালু করুন'}</span>
-                  </button>
-                ) : (
-                  <GoogleSignInButton
-                    onClick={handleGoogleSignIn}
-                    isLoading={isGoogleSigningIn}
-                    compact
-                    label="Sign in with Google"
-                  />
-                )}
-              </div>
             </div>
 
             {/* Scenario Pathways */}
@@ -1401,155 +999,151 @@ export default function App() {
         onSelectThinkingMode={setThinkingMode}
       />
 
-      {/* Live Voice Dawah Modal */}
-      <LiveVoiceDawahModal
-        isOpen={isVoiceDawahOpen}
-        onClose={() => setIsVoiceDawahOpen(false)}
-        onSendMessage={(text) => handleSendMessage(text)}
-        initialTopic={voiceInitialTopic}
-        activeDivision={activeDivision}
-        isGenerating={isLoading}
-        lastAssistantResponse={lastAssistantMessage}
-        currentLanguage={currentLanguage}
-        onSelectLanguage={setCurrentLanguage}
-      />
+      {/* Lazy-Loaded Modals (mounted on demand for instant initial render & minimal memory) */}
+      <Suspense fallback={null}>
+        {isVoiceDawahOpen && (
+          <LiveVoiceDawahModal
+            isOpen={isVoiceDawahOpen}
+            onClose={() => setIsVoiceDawahOpen(false)}
+            onSendMessage={(text) => handleSendMessage(text)}
+            initialTopic={voiceInitialTopic}
+            activeDivision={activeDivision}
+            isGenerating={isLoading}
+            lastAssistantResponse={lastAssistantMessage}
+            currentLanguage={currentLanguage}
+            onSelectLanguage={setCurrentLanguage}
+          />
+        )}
 
-      {/* Global Peace of Islam Modal */}
-      <PeaceOfIslamGlobalModal
-        isOpen={isPeaceOfIslamOpen}
-        onClose={() => setIsPeaceOfIslamOpen(false)}
-        onSelectPrompt={(prompt) => handleSendMessage(prompt)}
-        currentLanguage={currentLanguage}
-        onSelectLanguage={setCurrentLanguage}
-      />
+        {isPeaceOfIslamOpen && (
+          <PeaceOfIslamGlobalModal
+            isOpen={isPeaceOfIslamOpen}
+            onClose={() => setIsPeaceOfIslamOpen(false)}
+            onSelectPrompt={(prompt) => handleSendMessage(prompt)}
+            currentLanguage={currentLanguage}
+            onSelectLanguage={setCurrentLanguage}
+          />
+        )}
 
-      {/* Global International Dawah & Shahada Center Modal */}
-      <InternationalDawahModal
-        isOpen={isGlobalDawahOpen}
-        onClose={() => setIsGlobalDawahOpen(false)}
-        onSelectPrompt={(prompt) => handleSendMessage(prompt)}
-        currentLanguage={currentLanguage}
-        onSelectLanguage={setCurrentLanguage}
-      />
+        {isGlobalDawahOpen && (
+          <InternationalDawahModal
+            isOpen={isGlobalDawahOpen}
+            onClose={() => setIsGlobalDawahOpen(false)}
+            onSelectPrompt={(prompt) => handleSendMessage(prompt)}
+            currentLanguage={currentLanguage}
+            onSelectLanguage={setCurrentLanguage}
+          />
+        )}
 
-      {/* 14 Islamic Specialties Grand Academy Hub Modal */}
-      <SpecialtiesHubModal
-        isOpen={isSpecialtiesOpen}
-        onClose={() => setIsSpecialtiesOpen(false)}
-        activeSpecialtyId={activeSpecialtyId}
-        onSelectSpecialty={setActiveSpecialtyId}
-        onSelectPrompt={(promptText) => {
-          setInput(promptText);
-          handleSendMessage(promptText);
-        }}
-      />
+        {isSpecialtiesOpen && (
+          <SpecialtiesHubModal
+            isOpen={isSpecialtiesOpen}
+            onClose={() => setIsSpecialtiesOpen(false)}
+            activeSpecialtyId={activeSpecialtyId}
+            onSelectSpecialty={setActiveSpecialtyId}
+            onSelectPrompt={(promptText) => {
+              setInput(promptText);
+              handleSendMessage(promptText);
+            }}
+          />
+        )}
 
-      {/* Islamic University 2-Year Fellowship & Daily Exam Modal */}
-      <IslamicUniversityModal
-        isOpen={isUniversityOpen}
-        onClose={() => setIsUniversityOpen(false)}
-        onProfileChange={setUniversityProfile}
-        onSelectPrompt={(promptText) => {
-          setInput(promptText);
-          handleSendMessage(promptText);
-        }}
-      />
+        {isUniversityOpen && (
+          <IslamicUniversityModal
+            isOpen={isUniversityOpen}
+            onClose={() => setIsUniversityOpen(false)}
+            onProfileChange={setUniversityProfile}
+            onSelectPrompt={(promptText) => {
+              setInput(promptText);
+              handleSendMessage(promptText);
+            }}
+          />
+        )}
 
-      {/* Saved Knowledge Library Modal */}
-      <SavedKnowledgeModal
-        isOpen={isBookmarksOpen}
-        onClose={() => setIsBookmarksOpen(false)}
-        bookmarks={bookmarks}
-        onBookmarksChange={setBookmarks}
-      />
+        {isBookmarksOpen && (
+          <SavedKnowledgeModal
+            isOpen={isBookmarksOpen}
+            onClose={() => setIsBookmarksOpen(false)}
+            bookmarks={bookmarks}
+            onBookmarksChange={setBookmarks}
+          />
+        )}
 
-      {/* Chat History & Sessions Modal */}
-      <ChatHistoryModal
-        isOpen={isHistoryOpen}
-        onClose={() => setIsHistoryOpen(false)}
-        sessions={sessions}
-        currentSessionId={currentSessionId}
-        onSelectSession={handleSelectSession}
-        onNewChat={handleNewChat}
-        onSessionsChange={setSessions}
-      />
+        {isHistoryOpen && (
+          <ChatHistoryModal
+            isOpen={isHistoryOpen}
+            onClose={() => setIsHistoryOpen(false)}
+            sessions={sessions}
+            currentSessionId={currentSessionId}
+            onSelectSession={handleSelectSession}
+            onNewChat={handleNewChat}
+            onSessionsChange={setSessions}
+          />
+        )}
 
-      {/* Modals */}
-      <DawahAcademyModal
-        isOpen={isAcademyOpen}
-        onClose={() => setIsAcademyOpen(false)}
-        onSelectPrompt={(promptText) => handleSendMessage(promptText)}
-      />
+        {isAcademyOpen && (
+          <DawahAcademyModal
+            isOpen={isAcademyOpen}
+            onClose={() => setIsAcademyOpen(false)}
+            onSelectPrompt={(promptText) => handleSendMessage(promptText)}
+          />
+        )}
 
-      <ComparativeReligionModal
-        isOpen={isComparativeOpen}
-        onClose={() => setIsComparativeOpen(false)}
-        onSelectPrompt={(promptText) => handleSendMessage(promptText)}
-      />
+        {isComparativeOpen && (
+          <ComparativeReligionModal
+            isOpen={isComparativeOpen}
+            onClose={() => setIsComparativeOpen(false)}
+            onSelectPrompt={(promptText) => handleSendMessage(promptText)}
+          />
+        )}
 
-      <ScienceAndReasonModal
-        isOpen={isScienceOpen}
-        onClose={() => setIsScienceOpen(false)}
-        onSelectPrompt={(promptText) => handleSendMessage(promptText)}
-      />
+        {isScienceOpen && (
+          <ScienceAndReasonModal
+            isOpen={isScienceOpen}
+            onClose={() => setIsScienceOpen(false)}
+            onSelectPrompt={(promptText) => handleSendMessage(promptText)}
+          />
+        )}
 
-      <TruthOfIslamModal
-        isOpen={isTruthOpen}
-        onClose={() => setIsTruthOpen(false)}
-        onSelectPrompt={(promptText) => handleSendMessage(promptText)}
-      />
+        {isTruthOpen && (
+          <TruthOfIslamModal
+            isOpen={isTruthOpen}
+            onClose={() => setIsTruthOpen(false)}
+            onSelectPrompt={(promptText) => handleSendMessage(promptText)}
+          />
+        )}
 
-      <HikmahDawahModal
-        isOpen={isHikmahOpen}
-        onClose={() => setIsHikmahOpen(false)}
-        onSelectPrompt={(promptText) => handleSendMessage(promptText)}
-      />
+        {isHikmahOpen && (
+          <HikmahDawahModal
+            isOpen={isHikmahOpen}
+            onClose={() => setIsHikmahOpen(false)}
+            onSelectPrompt={(promptText) => handleSendMessage(promptText)}
+          />
+        )}
 
-      <SakinahModal
-        isOpen={isSakinahOpen}
-        onClose={() => setIsSakinahOpen(false)}
-      />
+        {isSakinahOpen && (
+          <SakinahModal
+            isOpen={isSakinahOpen}
+            onClose={() => setIsSakinahOpen(false)}
+          />
+        )}
 
-      <ScholarlyMethodologyModal
-        isOpen={isMethodologyOpen}
-        onClose={() => setIsMethodologyOpen(false)}
-      />
+        {isMethodologyOpen && (
+          <ScholarlyMethodologyModal
+            isOpen={isMethodologyOpen}
+            onClose={() => setIsMethodologyOpen(false)}
+          />
+        )}
 
-      <CrisisHelpModal
-        isOpen={isCrisisOpen}
-        onClose={() => setIsCrisisOpen(false)}
-      />
+        {isCrisisOpen && (
+          <CrisisHelpModal
+            isOpen={isCrisisOpen}
+            onClose={() => setIsCrisisOpen(false)}
+          />
+        )}
+      </Suspense>
 
-      <GoogleDriveSyncModal
-        isOpen={isDriveSyncModalOpen}
-        onClose={() => setIsDriveSyncModalOpen(false)}
-        user={googleUser}
-        needsAuth={needsGoogleAuth}
-        isSigningIn={isGoogleSigningIn}
-        onSignIn={handleGoogleSignIn}
-        onSignOut={handleGoogleSignOut}
-        isAutoSyncEnabled={isAutoSyncEnabled}
-        isSyncing={isDriveSyncing}
-        lastSyncedAt={lastSyncedAt}
-        nextSyncInSeconds={nextSyncInSeconds}
-        syncError={syncError}
-        driveFileMeta={driveFileMeta}
-        remotePreview={remoteBackupPreview}
-        localStats={{
-          sessionsCount: sessions.length,
-          bookmarksCount: bookmarks.length,
-          universityDay: universityProfile.currentDay,
-          examsTaken: universityProfile.totalExamsTaken,
-        }}
-        pendingAction={pendingDriveAction}
-        onSetPendingAction={setPendingDriveAction}
-        onConfirmEnableAutoSync={handleConfirmEnableAutoSync}
-        onPauseAutoSync={() => setIsAutoSyncEnabled(false)}
-        onConfirmManualSync={handleConfirmManualSync}
-        onConfirmMergeRestore={handleConfirmMergeRestore}
-        onConfirmReplaceRestore={handleConfirmReplaceRestore}
-        onConfirmDeleteBackup={handleConfirmDeleteBackup}
-      />
+      <OfflineIndicator />
     </div>
   );
 }
