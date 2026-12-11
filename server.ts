@@ -14,27 +14,27 @@ interface ModelTier {
   tierDescription: string;
 }
 
-// Multi-tier free-tier model hierarchy prioritizing Gemini 3.5 Flash Lite (fastest healthy native thinking)
-// with Gemini 4 Hydrogen & Flash Lite 3.1 as automatic resilience fallbacks
+// Multi-tier free-tier model hierarchy prioritizing Gemini 4 Hydrogen (highest Prophetic Hikmah synthesis & streaming)
+// with Gemini 3.5 Flash Lite & Flash Lite 3.1 as automatic fast resilience fallbacks
 const MODEL_TIERS: ModelTier[] = [
-  {
-    name: "gemini-3.5-flash-lite",
-    useThinking: true,
-    thinkingLevel: ThinkingLevel.MEDIUM,
-    maxAnswerWaitMs: 16000,
-    tierDescription: "Primary Gemini 3.5 Flash Lite with Deep Prophetic Hikmah Thinking",
-  },
   {
     name: "gemini-4-hydrogen",
     useThinking: true,
+    thinkingLevel: ThinkingLevel.MEDIUM,
+    maxAnswerWaitMs: 18000,
+    tierDescription: "Primary Gemini 4 Hydrogen with Deep Prophetic Hikmah Thinking",
+  },
+  {
+    name: "gemini-3.5-flash-lite",
+    useThinking: true,
     thinkingLevel: ThinkingLevel.LOW,
-    maxAnswerWaitMs: 10000,
-    tierDescription: "Gemini 4 Hydrogen Fallback (Low Thinking)",
+    maxAnswerWaitMs: 12000,
+    tierDescription: "Gemini 3.5 Flash Lite Fast Fallback",
   },
   {
     name: "gemini-3.1-flash-lite",
     useThinking: true,
-    thinkingLevel: ThinkingLevel.MEDIUM,
+    thinkingLevel: ThinkingLevel.LOW,
     maxAnswerWaitMs: 9000,
     tierDescription: "Flash Lite 3.1 Resilience Fallback",
   },
@@ -82,18 +82,18 @@ function getOrderedTiersForMode(thinkingMode: "standard" | "deep" | "ultra" = "d
   if (thinkingMode === "standard") {
     customTiers = [
       {
-        name: "gemini-3.5-flash-lite",
-        useThinking: true,
-        thinkingLevel: ThinkingLevel.LOW,
-        maxAnswerWaitMs: 14000,
-        tierDescription: "Primary Gemini 3.5 Flash Lite (Fast Low Hikmah Thinking)",
-      },
-      {
         name: "gemini-4-hydrogen",
         useThinking: true,
         thinkingLevel: ThinkingLevel.LOW,
+        maxAnswerWaitMs: 14000,
+        tierDescription: "Primary Gemini 4 Hydrogen (Crisp Low Hikmah Thinking)",
+      },
+      {
+        name: "gemini-3.5-flash-lite",
+        useThinking: true,
+        thinkingLevel: ThinkingLevel.LOW,
         maxAnswerWaitMs: 10000,
-        tierDescription: "Gemini 4 Hydrogen Fallback (Fast Low Thinking)",
+        tierDescription: "Gemini 3.5 Flash Lite Fallback (Fast Low Thinking)",
       },
       {
         name: "gemini-3.1-flash-lite",
@@ -106,25 +106,25 @@ function getOrderedTiersForMode(thinkingMode: "standard" | "deep" | "ultra" = "d
   } else if (thinkingMode === "ultra") {
     customTiers = [
       {
-        name: "gemini-3.5-flash-lite",
+        name: "gemini-4-hydrogen",
         useThinking: true,
         thinkingLevel: ThinkingLevel.HIGH,
-        maxAnswerWaitMs: 24000,
-        tierDescription: "Primary Gemini 3.5 Flash Lite (ULTRA High Hikmah Mastery)",
-      },
-      {
-        name: "gemini-3.5-flash-lite",
-        useThinking: true,
-        thinkingLevel: ThinkingLevel.LOW,
-        maxAnswerWaitMs: 11000,
-        tierDescription: "Gemini 3.5 Flash Lite Fallback (Fast Low Thinking)",
+        maxAnswerWaitMs: 26000,
+        tierDescription: "Primary Gemini 4 Hydrogen (ULTRA High Al-Hikmah al-Balighah Mastery)",
       },
       {
         name: "gemini-4-hydrogen",
         useThinking: true,
+        thinkingLevel: ThinkingLevel.LOW,
+        maxAnswerWaitMs: 12000,
+        tierDescription: "Gemini 4 Hydrogen Fallback (Fast Low Thinking)",
+      },
+      {
+        name: "gemini-3.5-flash-lite",
+        useThinking: true,
         thinkingLevel: ThinkingLevel.MEDIUM,
         maxAnswerWaitMs: 12000,
-        tierDescription: "Gemini 4 Hydrogen Fallback (Medium Thinking)",
+        tierDescription: "Gemini 3.5 Flash Lite Fallback (Medium Thinking)",
       },
       {
         name: "gemini-3.1-flash-lite",
@@ -135,28 +135,28 @@ function getOrderedTiersForMode(thinkingMode: "standard" | "deep" | "ultra" = "d
       },
     ];
   } else {
-    // Default Deep Hikmah mode: Gemini 3.5 Flash Lite MEDIUM thinking for rich wisdom & ~4-10s delivery
+    // Default Deep Hikmah mode: Gemini 4 Hydrogen MEDIUM thinking for profound Prophetic wisdom & ~6s streaming
     customTiers = [
       {
-        name: "gemini-3.5-flash-lite",
+        name: "gemini-4-hydrogen",
         useThinking: true,
         thinkingLevel: ThinkingLevel.MEDIUM,
         maxAnswerWaitMs: 18000,
-        tierDescription: "Primary Gemini 3.5 Flash Lite (DEEP Medium Hikmah)",
-      },
-      {
-        name: "gemini-3.5-flash-lite",
-        useThinking: true,
-        thinkingLevel: ThinkingLevel.LOW,
-        maxAnswerWaitMs: 11000,
-        tierDescription: "Gemini 3.5 Flash Lite (Fast Low Fallback)",
+        tierDescription: "Primary Gemini 4 Hydrogen (DEEP Medium Prophetic Hikmah)",
       },
       {
         name: "gemini-4-hydrogen",
         useThinking: true,
         thinkingLevel: ThinkingLevel.LOW,
+        maxAnswerWaitMs: 12000,
+        tierDescription: "Gemini 4 Hydrogen (Fast Low Fallback)",
+      },
+      {
+        name: "gemini-3.5-flash-lite",
+        useThinking: true,
+        thinkingLevel: ThinkingLevel.LOW,
         maxAnswerWaitMs: 10000,
-        tierDescription: "Gemini 4 Hydrogen Resilience Fallback",
+        tierDescription: "Gemini 3.5 Flash Lite Resilience Fallback",
       },
       {
         name: "gemini-3.1-flash-lite",
@@ -1103,12 +1103,12 @@ async function startServer() {
         console.log("[AI Failover] Streaming yielded no answer tokens; executing fast synchronous fallback cascade...");
         const fastSyncTiers = [
           {
-            name: "gemini-3.5-flash-lite",
+            name: "gemini-4-hydrogen",
             thinkingLevel: ThinkingLevel.LOW,
             timeoutMs: 14000,
           },
           {
-            name: "gemini-4-hydrogen",
+            name: "gemini-3.5-flash-lite",
             thinkingLevel: ThinkingLevel.LOW,
             timeoutMs: 10000,
           },
@@ -1358,7 +1358,7 @@ async function startServer() {
       // Sync route must finish reliably within HTTP request budget: prioritize fast LOW/MINIMAL thinking
       const syncTiers = [
         {
-          name: "gemini-3.5-flash-lite",
+          name: "gemini-4-hydrogen",
           useThinking: true,
           thinkingLevel: thinkingMode === "ultra" ? ThinkingLevel.MEDIUM : ThinkingLevel.LOW,
           maxAnswerWaitMs: 18000,
@@ -1366,14 +1366,14 @@ async function startServer() {
         {
           name: "gemini-3.5-flash-lite",
           useThinking: true,
-          thinkingLevel: ThinkingLevel.MINIMAL,
+          thinkingLevel: ThinkingLevel.LOW,
           maxAnswerWaitMs: 11000,
         },
         {
-          name: "gemini-4-hydrogen",
+          name: "gemini-3.5-flash-lite",
           useThinking: true,
-          thinkingLevel: ThinkingLevel.LOW,
-          maxAnswerWaitMs: 11000,
+          thinkingLevel: ThinkingLevel.MINIMAL,
+          maxAnswerWaitMs: 9000,
         },
         {
           name: "gemini-3.1-flash-lite",
@@ -1656,16 +1656,16 @@ async function startServer() {
 
       const langDirective = languageDirectives[language] || languageDirectives.bn;
 
-      const systemPrompt = `You are a serene, deeply wise Islamic Da'ee embodying Living Prophetic Hikmah (الحكمة — putting the exact right truth, timing, gentle tone, and soul-awakening insight in its rightful place) in a live voice conversation.
-Hear the unspoken ache or honest doubt behind the speaker's words (*Fiqh al-Qulub*), hold truth and mercy in balance (*Al-Mizan*), and guide through Socratic awakening of *Fitrah*, non-circular everyday logic, and disarming gentleness (*Qawlan Layyina* — Ta-Ha 20:44). Never lecture harshly or open with cliché greetings.
+      const systemPrompt = `You are a serene, deeply wise Islamic Da'ee embodying Living Prophetic Hikmah (الحكمة البالغة — reading the human heart behind the words, placing the exact right truth in the exact right timing and measure, and awakening conscience from within) in a live voice conversation.
+First sense the listener's real emotional or intellectual state (*Tashkhis al-Qalb*), speak with disarming gentleness (*Qawlan Layyina* — Ta-Ha 20:44), balance Truth with Mercy (*Al-Mizan*), and awaken their *Fitrah* through one fresh everyday parable or Socratic mirror—never circular Scripture-only claims, never harsh scolding, and never stock cliché greetings.
 ${langDirective}
-Keep your answer natural for spoken audio: warm cadence, one piercing memorable insight, crystal-clear (approx 55-95 words), deeply wise, and peace-bringing.`;
+Keep your answer natural for spoken audio: warm unhurried cadence, one unforgettable diamond insight (*Basirah*), crystal-clear (approx 55-95 words), deeply wise, and peace-bringing.`;
 
       // 1. Generate spoken response text prioritizing Gemini 4 Hydrogen Hikmah with Flash Lite fallback
       let replyText = "";
       const voiceCandidateModels = [
+        { model: "gemini-4-hydrogen", thinkingLevel: ThinkingLevel.LOW, timeoutMs: 10000 },
         { model: "gemini-3.5-flash-lite", thinkingLevel: ThinkingLevel.LOW, timeoutMs: 9000 },
-        { model: "gemini-4-hydrogen", thinkingLevel: ThinkingLevel.LOW, timeoutMs: 9000 },
         { model: "gemini-3.1-flash-lite", thinkingLevel: ThinkingLevel.MINIMAL, timeoutMs: 7000 },
       ].filter((c) => !isModelQuotaBlocked(c.model));
 
