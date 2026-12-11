@@ -21,6 +21,7 @@ import {
   BookmarkCheck,
   LayoutGrid,
   BrainCircuit,
+  Brain,
   Flame,
   Zap,
   X,
@@ -49,6 +50,9 @@ interface NavbarProps {
   historyCount?: number;
   onOpenBookmarks?: () => void;
   bookmarkCount?: number;
+  onOpenMemory?: () => void;
+  memoryCount?: number;
+  memoryEnabled?: boolean;
   onNewChat?: () => void;
   onOpenVoiceDawah?: () => void;
   onOpenPeaceOfIslam?: () => void;
@@ -84,6 +88,9 @@ export const Navbar: React.FC<NavbarProps> = React.memo(({
   historyCount = 0,
   onOpenBookmarks,
   bookmarkCount = 0,
+  onOpenMemory,
+  memoryCount = 0,
+  memoryEnabled = true,
   onNewChat,
   onOpenVoiceDawah,
   onOpenPeaceOfIslam,
@@ -288,6 +295,28 @@ export const Navbar: React.FC<NavbarProps> = React.memo(({
             </button>
           )}
 
+          {onOpenMemory && (
+            <button
+              type="button"
+              id="whole-time-memory-btn"
+              onClick={onOpenMemory}
+              title="চিরস্থায়ী হিকমাহ মেমোরি (Whole-Time Memory Vault)"
+              className={`hidden md:flex items-center gap-1.5 px-2.5 min-h-[36px] rounded-lg text-xs font-semibold border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                memoryEnabled
+                  ? 'text-[#14342B] bg-[#E8F2EC] hover:bg-[#DAE9DF] border-[#BDD6C7]'
+                  : 'text-[#696150] bg-[#EFE9DC] hover:bg-[#E5DEC9] border-[#DDD3BF]'
+              }`}
+            >
+              <Brain className={`w-3.5 h-3.5 ${memoryEnabled ? 'text-[#184D33]' : 'text-[#8C8472]'}`} />
+              <span className="hidden xl:inline">মেমোরি</span>
+              {memoryCount > 0 && (
+                <span className="tabular-nums text-[11px] font-bold text-[#184D33]">
+                  · {memoryCount}
+                </span>
+              )}
+            </button>
+          )}
+
           {onOpenUniversity && (
             <button
               type="button"
@@ -469,6 +498,24 @@ export const Navbar: React.FC<NavbarProps> = React.memo(({
                         </div>
                         <div className="text-[10px] text-[#7A7263] truncate">
                           বুকমার্ক করা দলিলসমূহ
+                        </div>
+                      </div>
+                    </button>
+                  )}
+
+                  {onOpenMemory && (
+                    <button
+                      type="button"
+                      onClick={() => openFromHub(onOpenMemory)}
+                      className="flex items-center gap-2.5 p-2.5 rounded-xl text-left bg-[#EFF7F2] hover:bg-[#E2EFE7] border border-[#C7DBD0] transition-colors cursor-pointer"
+                    >
+                      <Brain className="w-4 h-4 text-[#184D33] shrink-0" />
+                      <div className="min-w-0">
+                        <div className="font-semibold text-[#14342B] truncate">
+                          চিরস্থায়ী মেমোরি · {memoryCount}
+                        </div>
+                        <div className="text-[10px] text-[#4E6B5B] truncate">
+                          {memoryEnabled ? 'সব সময়ের স্মৃতি চালু' : 'স্মৃতি বন্ধ'}
                         </div>
                       </div>
                     </button>

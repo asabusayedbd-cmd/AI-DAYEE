@@ -8,14 +8,30 @@ const manifestPath = path.join(androidDir, 'app', 'src', 'main', 'AndroidManifes
 const stringsPath = path.join(androidDir, 'app', 'src', 'main', 'res', 'values', 'strings.xml');
 const bgColorPath = path.join(androidDir, 'app', 'src', 'main', 'res', 'values', 'ic_launcher_background.xml');
 const gradlewPath = path.join(androidDir, 'gradlew');
+const gradlePropsPath = path.join(androidDir, 'gradle.properties');
 
 if (!fs.existsSync(androidDir)) {
   console.log('Generating Capacitor Android project...');
   execSync('npx cap add android', { stdio: 'inherit', cwd: rootDir });
+  execSync('npx cap sync android', { stdio: 'inherit', cwd: rootDir });
 }
 
 if (fs.existsSync(gradlewPath)) {
   fs.chmodSync(gradlewPath, 0o755);
+}
+
+// Tune Gradle JVM memory & UTF-8 encoding for reliable CI/APK builds
+if (fs.existsSync(gradlePropsPath)) {
+  let gradleProps = fs.readFileSync(gradlePropsPath, 'utf8');
+  if (/^org\.gradle\.jvmargs=.*$/m.test(gradleProps)) {
+    gradleProps = gradleProps.replace(
+      /^org\.gradle\.jvmargs=.*$/m,
+      'org.gradle.jvmargs=-Xmx2048m -Dfile.encoding=UTF-8'
+    );
+  } else {
+    gradleProps += '\norg.gradle.jvmargs=-Xmx2048m -Dfile.encoding=UTF-8\n';
+  }
+  fs.writeFileSync(gradlePropsPath, gradleProps, 'utf8');
 }
 
 // 1. Ensure required permissions & cleartext/network settings in AndroidManifest.xml

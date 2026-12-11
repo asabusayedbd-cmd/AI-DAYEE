@@ -3,6 +3,11 @@ import path from "path";
 import { createServer as createViteServer } from "vite";
 import { GoogleGenAI, ThinkingLevel, Type } from "@google/genai";
 import { getSystemInstruction } from "./server/daeePrompt.ts";
+import {
+  performLiveWebSearch,
+  buildSearchQuery,
+  type WebSearchSource,
+} from "./server/webSearch.ts";
 
 const PORT = 3000;
 
@@ -14,29 +19,29 @@ interface ModelTier {
   tierDescription: string;
 }
 
-// Multi-tier free-tier model hierarchy prioritizing Gemini 4 Hydrogen (highest Prophetic Hikmah synthesis & streaming)
-// with Gemini 3.5 Flash Lite & Flash Lite 3.1 as automatic fast resilience fallbacks
+// Multi-tier free-tier model hierarchy prioritizing Gemini 3.5 Flash Lite (high free-tier quota & fast native thinking)
+// with Gemini 4 Hydrogen & Flash Lite 3.1 as automatic resilience fallbacks
 const MODEL_TIERS: ModelTier[] = [
   {
-    name: "gemini-4-hydrogen",
+    name: "gemini-3.5-flash-lite",
     useThinking: true,
     thinkingLevel: ThinkingLevel.MEDIUM,
-    maxAnswerWaitMs: 18000,
-    tierDescription: "Primary Gemini 4 Hydrogen with Deep Prophetic Hikmah Thinking",
+    maxAnswerWaitMs: 16000,
+    tierDescription: "Primary Gemini 3.5 Flash Lite with Deep Prophetic Hikmah Thinking",
   },
   {
     name: "gemini-3.5-flash-lite",
     useThinking: true,
     thinkingLevel: ThinkingLevel.LOW,
-    maxAnswerWaitMs: 12000,
+    maxAnswerWaitMs: 11000,
     tierDescription: "Gemini 3.5 Flash Lite Fast Fallback",
   },
   {
-    name: "gemini-3.1-flash-lite",
+    name: "gemini-4-hydrogen",
     useThinking: true,
     thinkingLevel: ThinkingLevel.LOW,
-    maxAnswerWaitMs: 9000,
-    tierDescription: "Flash Lite 3.1 Resilience Fallback",
+    maxAnswerWaitMs: 10000,
+    tierDescription: "Gemini 4 Hydrogen Resilience Fallback",
   },
 ];
 
@@ -57,7 +62,7 @@ function isModelCoolingDown(name: string): boolean {
 }
 
 function triggerModelCooldown(name: string, cooldownDurationMs = 25000) {
-  console.log(`[High Demand Spike] Cooldown active for model "${name}" for ${cooldownDurationMs / 1000}s`);
+  console.log(`[High Demand Spike] Cooldown active for "${name}" (${cooldownDurationMs / 1000}s)`);
   modelCooldownMap.set(name, Date.now() + cooldownDurationMs);
 }
 
@@ -72,8 +77,34 @@ function isModelQuotaBlocked(name: string): boolean {
 }
 
 function triggerModelQuotaBlock(name: string, blockDurationMs = 5 * 60 * 1000) {
-  console.log(`[Quota Exhausted] Temporarily skipping model "${name}" for ${blockDurationMs / 1000}s`);
+  console.log(`[Quota Guard] Skipping "${name}" for ${Math.round(blockDurationMs / 60000)}m`);
   modelQuotaBlockedMap.set(name, Date.now() + blockDurationMs);
+}
+
+function summarizeErrorReason(errMsg: string): string {
+  if (errMsg.includes("429") || errMsg.includes("RESOURCE_EXHAUSTED") || errMsg.includes("quota")) {
+    return errMsg.includes("PerDay") || errMsg.includes("daily")
+      ? "429 daily quota exhausted"
+      : "429 rate limit";
+  }
+  if (errMsg.includes("503") || errMsg.includes("high demand") || errMsg.includes("UNAVAILABLE")) {
+    return "503 temporary high demand";
+  }
+  if (errMsg.startsWith("THINKING_DEADLINE") || errMsg === "STREAM_CHUNK_IDLE_TIMEOUT" || errMsg.includes("abort")) {
+    return errMsg.slice(0, 60);
+  }
+  return errMsg.replace(/\s+/g, " ").slice(0, 120);
+}
+
+function getQuotaBlockDurationMs(errMsg: string): number {
+  if (
+    errMsg.includes("PerDay") ||
+    errMsg.includes("daily") ||
+    errMsg.includes("limit: 20")
+  ) {
+    return 6 * 60 * 60 * 1000;
+  }
+  return 5 * 60 * 1000;
 }
 
 function getOrderedTiersForMode(thinkingMode: "standard" | "deep" | "ultra" = "deep"): ModelTier[] {
@@ -82,11 +113,42 @@ function getOrderedTiersForMode(thinkingMode: "standard" | "deep" | "ultra" = "d
   if (thinkingMode === "standard") {
     customTiers = [
       {
-        name: "gemini-4-hydrogen",
+        name: "gemini-3.5-flash-lite",
         useThinking: true,
         thinkingLevel: ThinkingLevel.LOW,
         maxAnswerWaitMs: 14000,
-        tierDescription: "Primary Gemini 4 Hydrogen (Crisp Low Hikmah Thinking)",
+        tierDescription: "Primary Gemini 3.5 Flash Lite (Crisp Low Hikmah Thinking)",
+      },
+      {
+        name: "gemini-3.5-flash-lite",
+        useThinking: true,
+        thinkingLevel: ThinkingLevel.MINIMAL,
+        maxAnswerWaitMs: 10000,
+        tierDescription: "Gemini 3.5 Flash Lite Fallback (Fast Minimal Thinking)",
+      },
+      {
+        name: "gemini-4-hydrogen",
+        useThinking: true,
+        thinkingLevel: ThinkingLevel.LOW,
+        maxAnswerWaitMs: 10000,
+        tierDescription: "Gemini 4 Hydrogen Fallback (Fast Low Thinking)",
+      },
+    ];
+  } else if (thinkingMode === "ultra") {
+    customTiers = [
+      {
+        name: "gemini-3.5-flash-lite",
+        useThinking: true,
+        thinkingLevel: ThinkingLevel.HIGH,
+        maxAnswerWaitMs: 22000,
+        tierDescription: "Primary Gemini 3.5 Flash Lite (ULTRA High Al-Hikmah al-Balighah Mastery)",
+      },
+      {
+        name: "gemini-3.5-flash-lite",
+        useThinking: true,
+        thinkingLevel: ThinkingLevel.MEDIUM,
+        maxAnswerWaitMs: 14000,
+        tierDescription: "Gemini 3.5 Flash Lite Fallback (Medium Thinking)",
       },
       {
         name: "gemini-3.5-flash-lite",
@@ -96,74 +158,43 @@ function getOrderedTiersForMode(thinkingMode: "standard" | "deep" | "ultra" = "d
         tierDescription: "Gemini 3.5 Flash Lite Fallback (Fast Low Thinking)",
       },
       {
-        name: "gemini-3.1-flash-lite",
-        useThinking: true,
-        thinkingLevel: ThinkingLevel.LOW,
-        maxAnswerWaitMs: 9000,
-        tierDescription: "Flash Lite 3.1 Fallback (Fast Low Thinking)",
-      },
-    ];
-  } else if (thinkingMode === "ultra") {
-    customTiers = [
-      {
         name: "gemini-4-hydrogen",
-        useThinking: true,
-        thinkingLevel: ThinkingLevel.HIGH,
-        maxAnswerWaitMs: 26000,
-        tierDescription: "Primary Gemini 4 Hydrogen (ULTRA High Al-Hikmah al-Balighah Mastery)",
-      },
-      {
-        name: "gemini-4-hydrogen",
-        useThinking: true,
-        thinkingLevel: ThinkingLevel.LOW,
-        maxAnswerWaitMs: 12000,
-        tierDescription: "Gemini 4 Hydrogen Fallback (Fast Low Thinking)",
-      },
-      {
-        name: "gemini-3.5-flash-lite",
         useThinking: true,
         thinkingLevel: ThinkingLevel.MEDIUM,
         maxAnswerWaitMs: 12000,
-        tierDescription: "Gemini 3.5 Flash Lite Fallback (Medium Thinking)",
-      },
-      {
-        name: "gemini-3.1-flash-lite",
-        useThinking: true,
-        thinkingLevel: ThinkingLevel.LOW,
-        maxAnswerWaitMs: 9000,
-        tierDescription: "Flash Lite 3.1 Fallback (Low Thinking)",
+        tierDescription: "Gemini 4 Hydrogen Resilience Fallback",
       },
     ];
   } else {
-    // Default Deep Hikmah mode: Gemini 4 Hydrogen MEDIUM thinking for profound Prophetic wisdom & ~6s streaming
+    // Default Deep Hikmah mode: Gemini 3.5 Flash Lite MEDIUM thinking (high free-tier quota & fast streaming)
     customTiers = [
       {
-        name: "gemini-4-hydrogen",
+        name: "gemini-3.5-flash-lite",
         useThinking: true,
         thinkingLevel: ThinkingLevel.MEDIUM,
-        maxAnswerWaitMs: 18000,
-        tierDescription: "Primary Gemini 4 Hydrogen (DEEP Medium Prophetic Hikmah)",
-      },
-      {
-        name: "gemini-4-hydrogen",
-        useThinking: true,
-        thinkingLevel: ThinkingLevel.LOW,
-        maxAnswerWaitMs: 12000,
-        tierDescription: "Gemini 4 Hydrogen (Fast Low Fallback)",
+        maxAnswerWaitMs: 16000,
+        tierDescription: "Primary Gemini 3.5 Flash Lite (DEEP Medium Prophetic Hikmah)",
       },
       {
         name: "gemini-3.5-flash-lite",
         useThinking: true,
         thinkingLevel: ThinkingLevel.LOW,
-        maxAnswerWaitMs: 10000,
-        tierDescription: "Gemini 3.5 Flash Lite Resilience Fallback",
+        maxAnswerWaitMs: 11000,
+        tierDescription: "Gemini 3.5 Flash Lite (Fast Low Fallback)",
       },
       {
-        name: "gemini-3.1-flash-lite",
+        name: "gemini-3.5-flash-lite",
+        useThinking: true,
+        thinkingLevel: ThinkingLevel.MINIMAL,
+        maxAnswerWaitMs: 9000,
+        tierDescription: "Gemini 3.5 Flash Lite (Minimal Resilience Fallback)",
+      },
+      {
+        name: "gemini-4-hydrogen",
         useThinking: true,
         thinkingLevel: ThinkingLevel.LOW,
-        maxAnswerWaitMs: 9000,
-        tierDescription: "Flash Lite 3.1 Resilience Fallback",
+        maxAnswerWaitMs: 10000,
+        tierDescription: "Gemini 4 Hydrogen Resilience Fallback",
       },
     ];
   }
@@ -649,7 +680,24 @@ function formatMessagesForGemini(messages: ClientMessage[]) {
     }
   }
 
+  // Bound ultra-long conversations gracefully (keep opening context + latest 24 turns) while wholeTimeMemory carries long-range continuity
+  if (formatted.length > 26) {
+    return [formatted[0], formatted[1], ...formatted.slice(-24)];
+  }
   return formatted;
+}
+
+function injectWebSearchContextIntoContents(
+  formattedContents: Array<{ role: "user" | "model"; parts: any[] }>,
+  contextMarkdown: string
+) {
+  if (!contextMarkdown) return;
+  for (let i = formattedContents.length - 1; i >= 0; i--) {
+    if (formattedContents[i].role === "user") {
+      formattedContents[i].parts.push({ text: `\n\n${contextMarkdown}` });
+      break;
+    }
+  }
 }
 
 async function startServer() {
@@ -678,9 +726,17 @@ async function startServer() {
     });
   });
 
-  // Streaming chat endpoint (SSE) with Real-Time Thinking Stream
+  // Streaming chat endpoint (SSE) with Real-Time Thinking Stream, Whole-Time Memory & Optional Live Web Search
   app.post("/api/chat", async (req, res) => {
-    const { messages, division, language, thinkingMode = "deep", specialtyId } = req.body;
+    const {
+      messages,
+      division,
+      language,
+      thinkingMode = "deep",
+      specialtyId,
+      webSearch = false,
+      wholeTimeMemory,
+    } = req.body;
 
     if (!messages || !Array.isArray(messages) || messages.length === 0) {
       res.status(400).json({ error: "Invalid messages array provided" });
@@ -741,11 +797,54 @@ async function startServer() {
       // Map messages to Gemini role format ('user' | 'model') with multimodal image support
       const formattedContents = formatMessagesForGemini(messages);
 
+      // Live Web Search Grounding (DeepSeek-style Search mode) when toggled on
+      if (Boolean(webSearch)) {
+        const lastUserText =
+          [...messages]
+            .reverse()
+            .find((m: { role: string; content?: string }) => m.role === "user" && m.content?.trim())
+            ?.content || "";
+        if (lastUserText.trim()) {
+          const initialQuery = buildSearchQuery(lastUserText);
+          safeWrite(
+            `data: ${JSON.stringify({
+              searchingWeb: true,
+              searchQueries: initialQuery ? [initialQuery] : [],
+            })}\n\n`
+          );
+          const searchResult = await performLiveWebSearch(lastUserText, resolvedLanguage);
+          safeWrite(
+            `data: ${JSON.stringify({
+              searchDone: true,
+              searchQueries: searchResult.queries,
+              webSources: searchResult.sources,
+              searchDurationSeconds: searchResult.durationSeconds,
+            })}\n\n`
+          );
+          if (searchResult.contextMarkdown) {
+            injectWebSearchContextIntoContents(formattedContents, searchResult.contextMarkdown);
+          }
+        } else {
+          safeWrite(
+            `data: ${JSON.stringify({
+              searchDone: true,
+              searchQueries: [],
+              webSources: [],
+              searchDurationSeconds: 0.1,
+            })}\n\n`
+          );
+        }
+      }
+
+      const resolvedMemory =
+        typeof wholeTimeMemory === "string" ? wholeTimeMemory.slice(0, 4000) : undefined;
+
       const activeSystemInstruction = getSystemInstruction(
         division === "dayee" ? "dayee" : "common",
         resolvedLanguage,
         thinkingMode,
-        resolvedSpecialtyId
+        resolvedSpecialtyId,
+        resolvedMemory
       );
 
       let emittedAnyText = false;
@@ -1008,9 +1107,37 @@ async function startServer() {
         } catch (tierErr: unknown) {
           clearTierTimers();
           const errMsg = timedOutReason || (tierErr instanceof Error ? tierErr.message : String(tierErr));
-          console.log(`[AI Routing] Tier ${i + 1} (${tier.name}) handoff (${errMsg}); switching to next tier...`);
+          const shortReason = summarizeErrorReason(errMsg);
+          console.log(`[AI Routing] Tier ${i + 1} (${tier.name}) handoff (${shortReason}); switching to next tier...`);
 
-          // If model hit high demand spike (503) and didn't time out thinking, attempt a fast micro-retry after 1.2s
+          // If model hit persistent quota limit (429 / RESOURCE_EXHAUSTED), block this model immediately without retrying
+          if (
+            errMsg.includes("429") ||
+            errMsg.includes("RESOURCE_EXHAUSTED") ||
+            errMsg.includes("quota") ||
+            errMsg.includes("Exceeded")
+          ) {
+            triggerModelQuotaBlock(tier.name, getQuotaBlockDurationMs(errMsg));
+            continue;
+          }
+
+          // If a higher thinking tier (e.g. HIGH) hit 503 high demand, cool down ONLY this thinking level so MEDIUM/LOW work immediately
+          if (
+            errMsg.includes("503") ||
+            errMsg.includes("high demand") ||
+            errMsg.includes("UNAVAILABLE")
+          ) {
+            triggerModelCooldown(`${tier.name}:${tier.thinkingLevel || "default"}`, 30000);
+            const hasImmediateLowerFallback = orderedTiers.slice(i + 1).some((t) => {
+              const k = `${t.name}:${t.thinkingLevel || "default"}`;
+              return !isModelCoolingDown(k) && !isModelQuotaBlocked(t.name);
+            });
+            if (hasImmediateLowerFallback) {
+              continue;
+            }
+          }
+
+          // Only perform transient 503 micro-retry if no healthier tier remains
           if (
             !timedOutReason &&
             !emittedAnyText &&
@@ -1025,7 +1152,7 @@ async function startServer() {
               if (!emittedAnyText && !retryController.signal.aborted) {
                 retryController.abort();
               }
-            }, Math.min(tier.maxAnswerWaitMs, 18000));
+            }, Math.min(tier.maxAnswerWaitMs, 16000));
             try {
               const retryStream = await ai.models.generateContentStream({
                 model: tier.name,
@@ -1052,33 +1179,8 @@ async function startServer() {
             } catch (retryErr) {
               if (retryDeadline) clearTimeout(retryDeadline);
               if (activeTierController === retryController) activeTierController = null;
-              console.warn(`[Retry attempt failed for ${tier.name}]`, retryErr);
-            }
-          }
-
-          // If model hit persistent quota limit (429 / RESOURCE_EXHAUSTED), block THIS model for 5 min
-          // and immediately continue to the next healthy model (e.g. Flash Lite)
-          if (
-            errMsg.includes("429") ||
-            errMsg.includes("RESOURCE_EXHAUSTED") ||
-            errMsg.includes("quota") ||
-            errMsg.includes("Exceeded")
-          ) {
-            triggerModelQuotaBlock(tier.name, 5 * 60 * 1000);
-            continue;
-          }
-
-          if (
-            errMsg.includes("503") ||
-            errMsg.includes("high demand") ||
-            errMsg.includes("UNAVAILABLE")
-          ) {
-            triggerModelCooldown(tier.name, 30000);
-            console.log(
-              `[High Demand Spike Handled] Switched away from ${tier.name}. Trying next healthy model...`
-            );
-            if (Date.now() - startTime < 12000) {
-              await sleep(250);
+              const retryShort = summarizeErrorReason(retryErr instanceof Error ? retryErr.message : String(retryErr));
+              console.warn(`[Retry attempt failed for ${tier.name}] ${retryShort}`);
             }
           }
 
@@ -1087,7 +1189,6 @@ async function startServer() {
             (timedOutReason.startsWith("THINKING_DEADLINE") ||
               timedOutReason === "STREAM_CHUNK_IDLE_TIMEOUT")
           ) {
-            // Only cool down this specific (model + thinkingLevel) pair so fast LOW fallback on same model stays available
             triggerModelCooldown(`${tier.name}:${tier.thinkingLevel || "default"}`, 60000);
           }
 
@@ -1103,19 +1204,19 @@ async function startServer() {
         console.log("[AI Failover] Streaming yielded no answer tokens; executing fast synchronous fallback cascade...");
         const fastSyncTiers = [
           {
-            name: "gemini-4-hydrogen",
+            name: "gemini-3.5-flash-lite",
             thinkingLevel: ThinkingLevel.LOW,
-            timeoutMs: 14000,
+            timeoutMs: 12000,
           },
           {
             name: "gemini-3.5-flash-lite",
-            thinkingLevel: ThinkingLevel.LOW,
-            timeoutMs: 10000,
+            thinkingLevel: ThinkingLevel.MINIMAL,
+            timeoutMs: 9000,
           },
           {
-            name: "gemini-3.1-flash-lite",
+            name: "gemini-4-hydrogen",
             thinkingLevel: ThinkingLevel.LOW,
-            timeoutMs: 9000,
+            timeoutMs: 10000,
           },
         ].filter((t) => !isModelQuotaBlocked(t.name));
         for (let i = 0; i < fastSyncTiers.length; i++) {
@@ -1319,7 +1420,15 @@ async function startServer() {
 
   // Non-streaming fallback endpoint with multi-model cascade & thinking support
   app.post("/api/chat-sync", async (req, res) => {
-    const { messages, division, language, thinkingMode = "deep", specialtyId } = req.body;
+    const {
+      messages,
+      division,
+      language,
+      thinkingMode = "deep",
+      specialtyId,
+      webSearch = false,
+      wholeTimeMemory,
+    } = req.body;
 
     if (!messages || !Array.isArray(messages) || messages.length === 0) {
       res.status(400).json({ error: "Invalid messages array provided" });
@@ -1340,15 +1449,33 @@ async function startServer() {
       return;
     }
 
+    let syncSearchQueries: string[] = [];
+    let syncWebSources: WebSearchSource[] = [];
+    let syncSearchDurationSeconds: number | undefined;
+
     try {
       // Map messages to Gemini role format ('user' | 'model') with multimodal image support
       const formattedContents = formatMessagesForGemini(messages);
+
+      if (Boolean(webSearch) && lastUserPrompt.trim()) {
+        const searchResult = await performLiveWebSearch(lastUserPrompt, resolvedLanguage);
+        syncSearchQueries = searchResult.queries;
+        syncWebSources = searchResult.sources;
+        syncSearchDurationSeconds = searchResult.durationSeconds;
+        if (searchResult.contextMarkdown) {
+          injectWebSearchContextIntoContents(formattedContents, searchResult.contextMarkdown);
+        }
+      }
+
+      const resolvedMemory =
+        typeof wholeTimeMemory === "string" ? wholeTimeMemory.slice(0, 4000) : undefined;
 
       const activeSystemInstruction = getSystemInstruction(
         division === "dayee" ? "dayee" : "common",
         resolvedLanguage,
         thinkingMode,
-        resolvedSpecialtyId
+        resolvedSpecialtyId,
+        resolvedMemory
       );
 
       let responseText = "";
@@ -1358,28 +1485,22 @@ async function startServer() {
       // Sync route must finish reliably within HTTP request budget: prioritize fast LOW/MINIMAL thinking
       const syncTiers = [
         {
-          name: "gemini-4-hydrogen",
+          name: "gemini-3.5-flash-lite",
           useThinking: true,
           thinkingLevel: thinkingMode === "ultra" ? ThinkingLevel.MEDIUM : ThinkingLevel.LOW,
-          maxAnswerWaitMs: 18000,
+          maxAnswerWaitMs: 16000,
         },
         {
           name: "gemini-3.5-flash-lite",
+          useThinking: true,
+          thinkingLevel: ThinkingLevel.MINIMAL,
+          maxAnswerWaitMs: 10000,
+        },
+        {
+          name: "gemini-4-hydrogen",
           useThinking: true,
           thinkingLevel: ThinkingLevel.LOW,
-          maxAnswerWaitMs: 11000,
-        },
-        {
-          name: "gemini-3.5-flash-lite",
-          useThinking: true,
-          thinkingLevel: ThinkingLevel.MINIMAL,
-          maxAnswerWaitMs: 9000,
-        },
-        {
-          name: "gemini-3.1-flash-lite",
-          useThinking: true,
-          thinkingLevel: ThinkingLevel.MINIMAL,
-          maxAnswerWaitMs: 9000,
+          maxAnswerWaitMs: 10000,
         },
       ].filter((t) => !isModelQuotaBlocked(t.name));
 
@@ -1454,14 +1575,14 @@ async function startServer() {
         } catch (tierErr: unknown) {
           clearTimeout(syncTimeout);
           const errMsg = tierErr instanceof Error ? tierErr.message : String(tierErr);
-          console.warn(`[Sync Tier Failover] Tier ${i + 1} (${tier.name}) failed:`, errMsg);
+          console.warn(`[Sync Tier Failover] Tier ${i + 1} (${tier.name}): ${summarizeErrorReason(errMsg)}`);
           if (
             errMsg.includes("429") ||
             errMsg.includes("RESOURCE_EXHAUSTED") ||
             errMsg.includes("quota") ||
             errMsg.includes("Exceeded")
           ) {
-            triggerModelQuotaBlock(tier.name, 5 * 60 * 1000);
+            triggerModelQuotaBlock(tier.name, getQuotaBlockDurationMs(errMsg));
             continue;
           }
 
@@ -1470,8 +1591,8 @@ async function startServer() {
             errMsg.includes("high demand") ||
             errMsg.includes("UNAVAILABLE")
           ) {
-            triggerModelCooldown(tier.name, 25000);
-            await sleep(250);
+            triggerModelCooldown(`${tier.name}:${tier.thinkingLevel || "default"}`, 25000);
+            await sleep(200);
           }
         }
       }
@@ -1509,6 +1630,9 @@ async function startServer() {
         model: usedModelName,
         thinkingDurationSeconds: elapsedSec,
         thinkingMode,
+        searchQueries: syncSearchQueries,
+        webSources: syncWebSources,
+        searchDurationSeconds: syncSearchDurationSeconds,
       });
     } catch (error: unknown) {
       console.error("Error in chat-sync:", error);
@@ -1529,6 +1653,9 @@ async function startServer() {
         model: "Scholarly Resilience Engine",
         thinkingDurationSeconds: 1.5,
         thinkingMode,
+        searchQueries: syncSearchQueries,
+        webSources: syncWebSources,
+        searchDurationSeconds: syncSearchDurationSeconds,
       });
     }
   });
@@ -1661,12 +1788,12 @@ First sense the listener's real emotional or intellectual state (*Tashkhis al-Qa
 ${langDirective}
 Keep your answer natural for spoken audio: warm unhurried cadence, one unforgettable diamond insight (*Basirah*), crystal-clear (approx 55-95 words), deeply wise, and peace-bringing.`;
 
-      // 1. Generate spoken response text prioritizing Gemini 4 Hydrogen Hikmah with Flash Lite fallback
+      // 1. Generate spoken response text prioritizing high-quota Gemini 3.5 Flash Lite with Hydrogen fallback
       let replyText = "";
       const voiceCandidateModels = [
-        { model: "gemini-4-hydrogen", thinkingLevel: ThinkingLevel.LOW, timeoutMs: 10000 },
         { model: "gemini-3.5-flash-lite", thinkingLevel: ThinkingLevel.LOW, timeoutMs: 9000 },
-        { model: "gemini-3.1-flash-lite", thinkingLevel: ThinkingLevel.MINIMAL, timeoutMs: 7000 },
+        { model: "gemini-3.5-flash-lite", thinkingLevel: ThinkingLevel.MINIMAL, timeoutMs: 7000 },
+        { model: "gemini-4-hydrogen", thinkingLevel: ThinkingLevel.LOW, timeoutMs: 9000 },
       ].filter((c) => !isModelQuotaBlocked(c.model));
 
       for (const candidate of voiceCandidateModels) {
@@ -1697,9 +1824,9 @@ Keep your answer natural for spoken audio: warm unhurried cadence, one unforgett
             errStr.includes("quota") ||
             errStr.includes("Exceeded")
           ) {
-            triggerModelQuotaBlock(candidate.model, 5 * 60 * 1000);
+            triggerModelQuotaBlock(candidate.model, getQuotaBlockDurationMs(errStr));
           }
-          console.warn(`[Voice Turn] Model ${candidate.model} failed, trying next...`, candidateErr);
+          console.warn(`[Voice Turn] ${candidate.model} handoff (${summarizeErrorReason(errStr)}), trying next...`);
         }
       }
 

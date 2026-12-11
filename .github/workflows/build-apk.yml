@@ -31,12 +31,14 @@ jobs:
           node-version: '20'
 
       - name: Install Dependencies
-        run: npm install
+        run: npm install --no-audit --no-fund
 
-      - name: Build Web & PWA Assets for Android
+      - name: Verify TypeScript & Build Web Assets for Android
         env:
           VITE_API_BASE_URL: ${{ github.event.inputs.api_base_url || vars.API_BASE_URL || 'https://ais-pre-hljruvpypche5pu3nwzc4k-557500023577.asia-northeast1.run.app' }}
-        run: npm run build:web
+        run: |
+          npm run lint
+          npm run build:web
 
       - name: Set up Java JDK 21
         uses: actions/setup-java@v4
@@ -44,84 +46,104 @@ jobs:
           distribution: 'temurin'
           java-version: '21'
 
+      - name: Cache Android SDK
+        id: cache-android-sdk
+        uses: actions/cache@v4
+        with:
+          path: ~/android-sdk
+          key: android-sdk-35-v2-${{ runner.os }}
+
       - name: Set up Android SDK & Accept Licenses
         shell: bash
         run: |
           set -euo pipefail
-          SDK_DIR="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
 
-          # Ensure SDK directory exists and is writable by runner
-          if [ ! -d "$SDK_DIR" ]; then
-            SDK_DIR="$HOME/android-sdk"
-            mkdir -p "$SDK_DIR"
-          elif ! (mkdir -p "$SDK_DIR/licenses" 2>/dev/null && touch "$SDK_DIR/licenses/.write_test" 2>/dev/null && rm -f "$SDK_DIR/licenses/.write_test"); then
-            if command -v sudo >/dev/null 2>&1 && sudo -n chown -R "$(id -u):$(id -g)" "$SDK_DIR" 2>/dev/null; then
-              mkdir -p "$SDK_DIR/licenses"
-            else
-              SDK_DIR="$HOME/android-sdk"
-              mkdir -p "$SDK_DIR/licenses"
+          PREINSTALLED_SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          SDK_DIR="$HOME/android-sdk"
+
+          write_licenses() {
+            local target_dir="$1"
+            mkdir -p "$target_dir/licenses"
+            printf "\n24333f8a63b6825ea9c5514f83c2829b004d1fee\nd56f5187479451eabf01fb78af6dfcb131a6481e\n8933bad161af4178b1185d1a37fbf41ea5269c55\n" > "$target_dir/licenses/android-sdk-license"
+            printf "\n84831b9409646a918e30573bab4c9c91346d8abd\n" > "$target_dir/licenses/android-sdk-preview-license"
+            printf "\n33b6a2b64607f11b759f320ef9dff425c490c82e\n" > "$target_dir/licenses/google-gdk-license"
+            printf "\ne9acab5b5fbb560a72cfaecce8946896ff6aab9d\n" > "$target_dir/licenses/android-gdk-license"
+            printf "\n601085b94cd77f0b54ff86406957099ebe79c4d6\n" > "$target_dir/licenses/android-googletv-license"
+            printf "\ne9acab5b5fbb560a72cfaecce8946896ff6aab9d\n" > "$target_dir/licenses/mips-android-sysimage-license"
+          }
+
+          # Fast path: use pre-installed runner SDK only if android-35 + build-tools 35.0.0 already exist and are writable
+          if [ -d "$PREINSTALLED_SDK/platforms/android-35" ] && [ -d "$PREINSTALLED_SDK/build-tools/35.0.0" ] && [ -d "$PREINSTALLED_SDK/platform-tools" ]; then
+            if [ ! -w "$PREINSTALLED_SDK/licenses" ] && command -v sudo >/dev/null 2>&1; then
+              sudo -n chown -R "$(id -u):$(id -g)" "$PREINSTALLED_SDK" 2>/dev/null || true
+            fi
+            if [ -w "$PREINSTALLED_SDK" ]; then
+              SDK_DIR="$PREINSTALLED_SDK"
+              echo "Using pre-installed Android SDK at $SDK_DIR"
             fi
           fi
+
           mkdir -p "$SDK_DIR/licenses" "$SDK_DIR/cmdline-tools"
+          export ANDROID_HOME="$SDK_DIR"
+          export ANDROID_SDK_ROOT="$SDK_DIR"
+          write_licenses "$SDK_DIR"
 
-          # Locate working sdkmanager under cmdline-tools
-          SDKMANAGER=""
-          if [ -x "$SDK_DIR/cmdline-tools/latest/bin/sdkmanager" ]; then
-            SDKMANAGER="$SDK_DIR/cmdline-tools/latest/bin/sdkmanager"
-          else
-            FOUND_SM="$(find "$SDK_DIR/cmdline-tools" -maxdepth 3 -type f -name sdkmanager 2>/dev/null | head -n 1 || true)"
-            if [ -n "$FOUND_SM" ]; then
-              chmod +x "$FOUND_SM" || true
-              SDKMANAGER="$FOUND_SM"
-            fi
-          fi
-
-          # Verify sdkmanager runs cleanly under JDK 21, else download latest Google cmdline-tools
-          if [ -n "$SDKMANAGER" ]; then
-            if ! "$SDKMANAGER" --sdk_root="$SDK_DIR" --version >/dev/null 2>&1; then
-              echo "Pre-installed sdkmanager could not run under JDK 21; downloading latest cmdline-tools..."
-              SDKMANAGER=""
-            fi
-          fi
-
-          if [ -z "$SDKMANAGER" ]; then
-            TOOLS_URL="$(curl -fsSL https://developer.android.com/studio 2>/dev/null | grep -oE 'https://dl\.google\.com/android/repository/commandlinetools-linux-[0-9]+_latest\.zip' | head -n 1 || true)"
-            if [ -z "$TOOLS_URL" ]; then
+          # Ensure a JDK-21-compatible cmdline-tools sdkmanager is present in user-writable SDK_DIR
+          if [ ! -d "$SDK_DIR/platforms/android-35" ] || [ ! -d "$SDK_DIR/build-tools/35.0.0" ] || [ ! -d "$SDK_DIR/platform-tools" ]; then
+            SDKMANAGER=""
+            if [ -x "$SDK_DIR/cmdline-tools/latest/bin/sdkmanager" ] && "$SDK_DIR/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$SDK_DIR" --version >/dev/null 2>&1; then
+              SDKMANAGER="$SDK_DIR/cmdline-tools/latest/bin/sdkmanager"
+            else
               TOOLS_URL="https://dl.google.com/android/repository/commandlinetools-linux-13114758_latest.zip"
+              echo "Downloading Android Command-Line Tools from $TOOLS_URL"
+              curl -fsSL --retry 3 --retry-delay 2 -o /tmp/cmdline-tools.zip "$TOOLS_URL"
+              rm -rf /tmp/cmdline-unpack
+              unzip -q -o /tmp/cmdline-tools.zip -d /tmp/cmdline-unpack
+              rm -rf "$SDK_DIR/cmdline-tools/latest"
+              if [ -d /tmp/cmdline-unpack/cmdline-tools ]; then
+                mv /tmp/cmdline-unpack/cmdline-tools "$SDK_DIR/cmdline-tools/latest"
+              else
+                mv /tmp/cmdline-unpack "$SDK_DIR/cmdline-tools/latest"
+              fi
+              rm -rf /tmp/cmdline-tools.zip /tmp/cmdline-unpack
+              SDKMANAGER="$SDK_DIR/cmdline-tools/latest/bin/sdkmanager"
+              chmod +x "$SDKMANAGER"
             fi
-            echo "Downloading Android Command-Line Tools from $TOOLS_URL"
-            curl -fsSL -o /tmp/cmdline-tools.zip "$TOOLS_URL"
-            rm -rf /tmp/cmdline-unpack
-            unzip -q -o /tmp/cmdline-tools.zip -d /tmp/cmdline-unpack
-            rm -rf "$SDK_DIR/cmdline-tools/latest"
-            mv /tmp/cmdline-unpack/cmdline-tools "$SDK_DIR/cmdline-tools/latest"
-            rm -rf /tmp/cmdline-tools.zip /tmp/cmdline-unpack
-            SDKMANAGER="$SDK_DIR/cmdline-tools/latest/bin/sdkmanager"
-            chmod +x "$SDKMANAGER"
+
+            (
+              set +eo pipefail
+              yes | "$SDKMANAGER" --sdk_root="$SDK_DIR" --licenses >/dev/null 2>&1 || true
+            )
+
+            echo "Installing Android 35 Platform & Build Tools into $SDK_DIR..."
+            (
+              set +o pipefail
+              yes | "$SDKMANAGER" --sdk_root="$SDK_DIR" --install "platform-tools" "platforms;android-35" "build-tools;35.0.0"
+            )
+            write_licenses "$SDK_DIR"
           fi
+
+          test -d "$SDK_DIR/platforms/android-35"
+          test -d "$SDK_DIR/build-tools/35.0.0"
+          test -d "$SDK_DIR/platform-tools"
 
           echo "ANDROID_HOME=$SDK_DIR" >> "$GITHUB_ENV"
           echo "ANDROID_SDK_ROOT=$SDK_DIR" >> "$GITHUB_ENV"
-          echo "$(dirname "$SDKMANAGER")" >> "$GITHUB_PATH"
+          if [ -d "$SDK_DIR/cmdline-tools/latest/bin" ]; then
+            echo "$SDK_DIR/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
+          fi
           echo "$SDK_DIR/platform-tools" >> "$GITHUB_PATH"
-
-          # Pre-populate official Google Android SDK license hashes
-          printf "\n24333f8a63b6825ea9c5514f83c2829b004d1fee\nd56f5187479451eabf01fb78af6dfcb131a6481e\n8933bad161af4178b1185d1a37fbf41ea5269c55\n" > "$SDK_DIR/licenses/android-sdk-license"
-          printf "\n84831b9409646a918e30573bab4c9c91346d8abd\n" > "$SDK_DIR/licenses/android-sdk-preview-license"
-          printf "\n33b6a2b64607f11b759f320ef9dff425c490c82e\n" > "$SDK_DIR/licenses/google-gdk-license"
-          printf "\ne9acab5b5fbb560a72cfaecce8946896ff6aab9d\n" > "$SDK_DIR/licenses/android-gdk-license"
-
-          # Accept any remaining licenses interactively without SIGPIPE failures
-          set +o pipefail
-          yes | "$SDKMANAGER" --sdk_root="$SDK_DIR" --licenses >/dev/null 2>&1 || true
-
-          echo "Installing Android 35 Platform & Build Tools..."
-          yes | "$SDKMANAGER" --sdk_root="$SDK_DIR" "platform-tools" "platforms;android-35" "build-tools;35.0.0"
-
-          # Verify required packages exist before Gradle runs
-          test -d "$SDK_DIR/platforms/android-35"
-          test -d "$SDK_DIR/build-tools/35.0.0"
           echo "Android SDK ready at $SDK_DIR"
+
+      - name: Cache Gradle Packages
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-${{ hashFiles('package.json') }}-v1
+          restore-keys: |
+            gradle-${{ runner.os }}-
 
       - name: Generate & Sync Capacitor Android Project
         env:

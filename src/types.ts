@@ -44,6 +44,28 @@ export interface AttachedImage {
   size: number;
 }
 
+export interface WebSearchSource {
+  id: number;
+  title: string;
+  url: string;
+  domain: string;
+  snippet?: string;
+  publishedAt?: string;
+  sourceType?: 'web' | 'news' | 'scholar' | 'encyclopedia';
+}
+
+export type MemoryCategory = 'profile' | 'spiritual' | 'question_resolved' | 'study' | 'custom';
+
+export interface WholeTimeMemoryItem {
+  id: string;
+  fact: string;
+  category: MemoryCategory;
+  pinned?: boolean;
+  sourceSessionId?: string;
+  createdAt: number;
+  updatedAt: number;
+}
+
 export interface ChatMessage {
   id: string;
   role: MessageRole;
@@ -61,6 +83,12 @@ export interface ChatMessage {
   thinkingDurationSeconds?: number;
   thinkingMode?: ThinkingPowerMode;
   isThinkingActive?: boolean;
+  webSearchEnabled?: boolean;
+  isSearchingWeb?: boolean;
+  searchQueries?: string[];
+  webSources?: WebSearchSource[];
+  searchDurationSeconds?: number;
+  recalledMemories?: string[];
 }
 
 export interface PromptTemplate {

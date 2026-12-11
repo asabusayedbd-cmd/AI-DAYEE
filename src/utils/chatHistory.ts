@@ -1,4 +1,5 @@
 import { ChatSession, ChatMessage, AppDivision, GlobalLanguage } from '../types';
+import { idbRead, idbWrite } from './wholeTimeMemory';
 
 const STORAGE_KEY = 'the_ai_daee_chat_sessions_v1';
 const CURRENT_SESSION_ID_KEY = 'the_ai_daee_current_session_id_v1';
@@ -19,12 +20,15 @@ export function loadChatSessions(): ChatSession[] {
 }
 
 export function saveChatSessions(sessions: ChatSession[]): void {
+  // Always persist complete unstripped sessions to IndexedDB for whole-time durability
+  void idbWrite('chat_sessions_full', sessions);
+
   try {
-    // To preserve localStorage limits (5MB-10MB), strip heavy base64 data for old sessions if needed
+    // Fast synchronous localStorage cache (strips heavy base64 images on older sessions if approaching 5MB quota)
     const serialized = JSON.stringify(sessions);
     localStorage.setItem(STORAGE_KEY, serialized);
   } catch (err) {
-    console.warn('LocalStorage quota warning, trimming image payloads from older sessions...', err);
+    console.warn('LocalStorage quota warning, trimming image payloads in localStorage mirror (IndexedDB holds full history)...', err);
     try {
       const lightweightSessions = sessions.map((sess, idx) => {
         if (idx > 2) {
@@ -40,9 +44,20 @@ export function saveChatSessions(sessions: ChatSession[]): void {
       });
       localStorage.setItem(STORAGE_KEY, JSON.stringify(lightweightSessions));
     } catch (fallbackErr) {
-      console.error('Failed to save chat sessions even after stripping images:', fallbackErr);
+      console.warn('LocalStorage fallback mirror trimmed further; full sessions remain intact in IndexedDB:', fallbackErr);
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(sessions.slice(0, 15)));
+      } catch {
+        // IndexedDB still holds the entire whole-time history
+      }
     }
   }
+}
+
+export async function hydrateFullSessionsFromDb(): Promise<ChatSession[] | null> {
+  const dbSessions = await idbRead<ChatSession[]>('chat_sessions_full');
+  if (!Array.isArray(dbSessions) || dbSessions.length === 0) return null;
+  return dbSessions.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
 }
 
 export function saveOrUpdateSession(
@@ -136,6 +151,7 @@ export function clearAllSessions(): void {
   try {
     localStorage.removeItem(STORAGE_KEY);
     localStorage.removeItem(CURRENT_SESSION_ID_KEY);
+    void idbWrite('chat_sessions_full', []);
   } catch (err) {
     console.error('Error clearing sessions:', err);
   }

@@ -24,6 +24,9 @@ import {
   Layers,
   Bookmark,
   BookmarkCheck,
+  Brain,
+  ChevronDown,
+  ChevronUp,
 } from 'lucide-react';
 import { ChatMessage, AppDivision, AttachedImage, GlobalLanguage } from '../types';
 import type { PdfProgressUpdate } from '../utils/pdfExport';
@@ -31,6 +34,7 @@ import { playRealisticDaeeAudio, stopCurrentAudio } from '../utils/audioPlayer';
 import { safeFetchJson } from '../utils/safeFetch';
 import { apiUrl } from '../utils/apiUrl';
 import { ThinkingProcessCard } from './ThinkingProcessCard';
+import { WebSearchCard } from './WebSearchCard';
 
 const MARKDOWN_COMPONENTS: React.ComponentProps<typeof ReactMarkdown>['components'] = {
   blockquote: ({ children }) => (
@@ -61,6 +65,16 @@ const MARKDOWN_COMPONENTS: React.ComponentProps<typeof ReactMarkdown>['component
   ),
   p: ({ children }) => (
     <p className="mb-2.5 last:mb-0 leading-relaxed">{children}</p>
+  ),
+  a: ({ href, children }) => (
+    <a
+      href={href}
+      target="_blank"
+      rel="noopener noreferrer"
+      className="text-[#184D33] underline decoration-[#98C4AC] underline-offset-2 hover:text-[#0F3523] font-medium"
+    >
+      {children}
+    </a>
   ),
 };
 
@@ -101,6 +115,7 @@ const ChatMessageViewInner: React.FC<ChatMessageViewProps> = ({
   const [pdfProgress, setPdfProgress] = useState<PdfProgressUpdate | null>(null);
   const [pdfSuccess, setPdfSuccess] = useState(false);
   const [previewingImage, setPreviewingImage] = useState<AttachedImage | null>(null);
+  const [memoryExpanded, setMemoryExpanded] = useState(false);
 
   useEffect(() => {
     return () => {
@@ -524,6 +539,46 @@ const ChatMessageViewInner: React.FC<ChatMessageViewProps> = ({
             </button>
           </div>
         )}
+
+        {/* Whole-Time Memory Continuity Indicator */}
+        {message.recalledMemories && message.recalledMemories.length > 0 && (
+          <div className="mb-3 rounded-xl border border-[#DCE5DE] bg-[#F7FAF8] overflow-hidden">
+            <button
+              type="button"
+              onClick={() => setMemoryExpanded((prev) => !prev)}
+              className="w-full px-3.5 py-2 flex items-center justify-between gap-2 text-left text-xs text-[#184D33] hover:bg-[#EFF6F2] transition-colors cursor-pointer"
+            >
+              <span className="flex items-center gap-2 min-w-0 font-semibold">
+                <Brain className="w-3.5 h-3.5 text-[#184D33] shrink-0" />
+                <span className="truncate">
+                  পূর্ববর্তী স্মৃতি থেকে সংযুক্ত · {message.recalledMemories.length}টি প্রেক্ষাপট (Whole-Time Memory)
+                </span>
+              </span>
+              {memoryExpanded ? (
+                <ChevronUp className="w-3.5 h-3.5 shrink-0 text-[#4B6B5A]" />
+              ) : (
+                <ChevronDown className="w-3.5 h-3.5 shrink-0 text-[#4B6B5A]" />
+              )}
+            </button>
+            {memoryExpanded && (
+              <ul className="px-4 pb-2.5 pt-1 border-t border-[#E4EDE7] space-y-1 text-[11px] text-[#354E41] list-disc pl-6">
+                {message.recalledMemories.map((mem, idx) => (
+                  <li key={idx} className="leading-snug">
+                    {mem}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        )}
+
+        {/* DeepSeek-style Live Web Search Card */}
+        <WebSearchCard
+          isSearchingWeb={message.isSearchingWeb}
+          searchQueries={message.searchQueries}
+          webSources={message.webSources}
+          searchDurationSeconds={message.searchDurationSeconds}
+        />
 
         {/* Thinking Process Deliberation Card */}
         <ThinkingProcessCard

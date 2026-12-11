@@ -7,7 +7,7 @@ import { InputBar } from './components/InputBar';
 import { CrisisBanner } from './components/CrisisBanner';
 import { ISLAMIC_SPECIALTIES } from './data/specialtiesData';
 import { SavedKnowledgeBookmark, loadSavedBookmarks, addBookmark, removeBookmark } from './utils/bookmarks';
-import { ChatMessage, PromptTemplate, AppDivision, GlobalLanguage, ThinkingPowerMode, AttachedImage, ChatSession, UniversityStudentProfile } from './types';
+import { ChatMessage, PromptTemplate, AppDivision, GlobalLanguage, ThinkingPowerMode, AttachedImage, ChatSession, UniversityStudentProfile, WebSearchSource, WholeTimeMemoryItem } from './types';
 import { loadStudentProfile } from './utils/universityStorage';
 import type { PdfProgressUpdate } from './utils/pdfExport';
 import { getTranslation } from './utils/i18n';
@@ -20,8 +20,17 @@ import {
   createNewSession,
   getCurrentSessionId,
   saveCurrentSessionId,
+  hydrateFullSessionsFromDb,
 } from './utils/chatHistory';
-import { BookOpen, ShieldAlert, Sparkles, GraduationCap, Compass, Scale, Atom, BrainCircuit, FileDown, Loader2, CheckCircle2, Mic, Globe2, Layers, History, Plus, Heart, BookmarkCheck, HeartHandshake, ArrowRight } from 'lucide-react';
+import {
+  loadWholeTimeMemories,
+  loadWholeTimeMemoryEnabled,
+  saveWholeTimeMemoryEnabled,
+  hydrateWholeTimeMemoriesFromDb,
+  distillMemoryFromExchange,
+  buildWholeTimeMemoryContext,
+} from './utils/wholeTimeMemory';
+import { BookOpen, ShieldAlert, Sparkles, GraduationCap, Compass, Scale, Atom, BrainCircuit, Brain, FileDown, Loader2, CheckCircle2, Mic, Globe2, Layers, History, Plus, Heart, BookmarkCheck, HeartHandshake, ArrowRight } from 'lucide-react';
 
 const SakinahModal = lazy(() => import('./components/SakinahModal').then((m) => ({ default: m.SakinahModal })));
 const ScholarlyMethodologyModal = lazy(() => import('./components/ScholarlyMethodologyModal').then((m) => ({ default: m.ScholarlyMethodologyModal })));
@@ -38,6 +47,7 @@ const SpecialtiesHubModal = lazy(() => import('./components/SpecialtiesHubModal'
 const IslamicUniversityModal = lazy(() => import('./components/IslamicUniversityModal').then((m) => ({ default: m.IslamicUniversityModal })));
 const ChatHistoryModal = lazy(() => import('./components/ChatHistoryModal').then((m) => ({ default: m.ChatHistoryModal })));
 const SavedKnowledgeModal = lazy(() => import('./components/SavedKnowledgeModal').then((m) => ({ default: m.SavedKnowledgeModal })));
+const WholeTimeMemoryModal = lazy(() => import('./components/WholeTimeMemoryModal').then((m) => ({ default: m.WholeTimeMemoryModal })));
 
 const CRISIS_TRIGGER_WORDS = [
   'suicide',
@@ -59,6 +69,13 @@ export default function App() {
   const [activeDivision, setActiveDivision] = useState<AppDivision>('common');
   const [currentLanguage, setCurrentLanguage] = useState<GlobalLanguage>('bn');
   const [thinkingMode, setThinkingMode] = useState<ThinkingPowerMode>('deep');
+  const [webSearchEnabled, setWebSearchEnabled] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('aidaee_web_search_enabled') === 'true';
+    } catch {
+      return false;
+    }
+  });
   const [isExportingFullChat, setIsExportingFullChat] = useState(false);
   const [fullChatExportProgress, setFullChatExportProgress] = useState<PdfProgressUpdate | null>(null);
   const [fullChatExportSuccess, setFullChatExportSuccess] = useState(false);
@@ -77,6 +94,11 @@ export default function App() {
   const [isHistoryOpen, setIsHistoryOpen] = useState(false);
   const [isBookmarksOpen, setIsBookmarksOpen] = useState(false);
   const [bookmarks, setBookmarks] = useState<SavedKnowledgeBookmark[]>(() => loadSavedBookmarks());
+  const [isMemoryOpen, setIsMemoryOpen] = useState(false);
+  const [wholeTimeMemories, setWholeTimeMemories] = useState<WholeTimeMemoryItem[]>(() =>
+    loadWholeTimeMemories()
+  );
+  const [memoryEnabled, setMemoryEnabled] = useState<boolean>(() => loadWholeTimeMemoryEnabled());
 
   // Modals state
   const [isMethodologyOpen, setIsMethodologyOpen] = useState(false);
@@ -124,8 +146,23 @@ export default function App() {
       currentLanguage === 'ar' || currentLanguage === 'ur' ? 'rtl' : 'ltr';
   }, [currentLanguage]);
 
-  // Hydrate initial messages from saved session if available
+  // Persist DeepSeek-style Web Search toggle
   useEffect(() => {
+    try {
+      localStorage.setItem('aidaee_web_search_enabled', String(webSearchEnabled));
+    } catch {
+      // ignore storage errors
+    }
+  }, [webSearchEnabled]);
+
+  // Persist Whole-Time Memory enabled flag
+  useEffect(() => {
+    saveWholeTimeMemoryEnabled(memoryEnabled);
+  }, [memoryEnabled]);
+
+  // Hydrate initial messages from saved session & IndexedDB unlimited store if available
+  useEffect(() => {
+    let cancelled = false;
     const allSessions = loadChatSessions();
     const found = allSessions.find((s) => s.id === currentSessionId);
     if (found && found.messages && found.messages.length > 0 && messages.length === 0) {
@@ -134,6 +171,27 @@ export default function App() {
       if (found.language) setCurrentLanguage(found.language);
       if (found.specialtyId !== undefined) setActiveSpecialtyId(found.specialtyId);
     }
+
+    void hydrateFullSessionsFromDb().then((dbSessions) => {
+      if (cancelled || !dbSessions || dbSessions.length === 0) return;
+      if (dbSessions.length >= allSessions.length) {
+        setSessions(dbSessions);
+        const dbFound = dbSessions.find((s) => s.id === currentSessionId);
+        if (dbFound && dbFound.messages?.length > (found?.messages?.length || 0)) {
+          setMessages(dbFound.messages);
+        }
+      }
+    });
+
+    void hydrateWholeTimeMemoriesFromDb().then((dbMemories) => {
+      if (!cancelled && dbMemories && dbMemories.length > 0) {
+        setWholeTimeMemories(dbMemories);
+      }
+    });
+
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   // Auto-save active conversation to chat history (deferred while streaming to avoid localStorage UI stalls)
@@ -222,6 +280,17 @@ export default function App() {
     setIsLoading(true);
 
     const assistantPlaceholderId = `assistant-${Date.now()}-${uniqueSuffix}`;
+    const shouldSearchWeb = Boolean(webSearchEnabled && userText.length > 0);
+    const memoryRecall = memoryEnabled
+      ? buildWholeTimeMemoryContext({
+          queryText: userText,
+          memories: wholeTimeMemories,
+          sessions,
+          currentSessionId,
+          bookmarks,
+        })
+      : { promptContext: '', recalledLabels: [], matchedSessionCount: 0 };
+
     const initialAssistantMessage: ChatMessage = {
       id: assistantPlaceholderId,
       role: 'assistant',
@@ -235,6 +304,11 @@ export default function App() {
       thinkingProcess: '',
       isThinkingActive: true,
       thinkingMode: activeThinkingMode,
+      webSearchEnabled: shouldSearchWeb,
+      isSearchingWeb: shouldSearchWeb,
+      searchQueries: shouldSearchWeb ? [userText.slice(0, 140)] : undefined,
+      recalledMemories:
+        memoryRecall.recalledLabels.length > 0 ? memoryRecall.recalledLabels : undefined,
     };
 
     setMessages([...newHistory, initialAssistantMessage]);
@@ -266,6 +340,8 @@ export default function App() {
           language: currentLanguage,
           thinkingMode: activeThinkingMode,
           specialtyId: activeSpecialtyId || undefined,
+          webSearch: shouldSearchWeb,
+          wholeTimeMemory: memoryRecall.promptContext || undefined,
         }),
       });
 
@@ -289,6 +365,10 @@ export default function App() {
       let latestThinkingDone = false;
       let latestThinkingDuration: number | undefined;
       let latestThinkingMode: ThinkingPowerMode = activeThinkingMode;
+      let latestIsSearchingWeb = shouldSearchWeb;
+      let latestSearchQueries: string[] | undefined = shouldSearchWeb ? [userText.slice(0, 140)] : undefined;
+      let latestWebSources: WebSearchSource[] | undefined;
+      let latestSearchDuration: number | undefined;
       let pendingFrameId: number | null = null;
       let hasPendingPatch = false;
 
@@ -303,6 +383,10 @@ export default function App() {
         const snapshotThinkingDone = latestThinkingDone;
         const snapshotThinkingDuration = latestThinkingDuration;
         const snapshotThinkingMode = latestThinkingMode;
+        const snapshotIsSearchingWeb = latestIsSearchingWeb;
+        const snapshotSearchQueries = latestSearchQueries;
+        const snapshotWebSources = latestWebSources;
+        const snapshotSearchDuration = latestSearchDuration;
 
         setMessages((prev) =>
           prev.map((msg) =>
@@ -319,6 +403,13 @@ export default function App() {
                       ? snapshotThinkingDuration
                       : msg.thinkingDurationSeconds,
                   thinkingMode: snapshotThinkingMode || msg.thinkingMode,
+                  isSearchingWeb: snapshotIsSearchingWeb,
+                  searchQueries: snapshotSearchQueries ?? msg.searchQueries,
+                  webSources: snapshotWebSources ?? msg.webSources,
+                  searchDurationSeconds:
+                    snapshotSearchDuration !== undefined
+                      ? snapshotSearchDuration
+                      : msg.searchDurationSeconds,
                 }
               : msg
           )
@@ -343,12 +434,34 @@ export default function App() {
         let streamFatalError: string | null = null;
         try {
           const parsed = JSON.parse(dataStr);
+          if (parsed.searchingWeb) {
+            latestIsSearchingWeb = true;
+            if (Array.isArray(parsed.searchQueries)) {
+              latestSearchQueries = parsed.searchQueries;
+            }
+            scheduleStreamPatch();
+          }
+          if (parsed.searchDone) {
+            latestIsSearchingWeb = false;
+            if (Array.isArray(parsed.searchQueries)) {
+              latestSearchQueries = parsed.searchQueries;
+            }
+            if (Array.isArray(parsed.webSources)) {
+              latestWebSources = parsed.webSources;
+            }
+            if (parsed.searchDurationSeconds !== undefined) {
+              latestSearchDuration = parsed.searchDurationSeconds;
+            }
+            scheduleStreamPatch();
+          }
           if (parsed.thought) {
+            latestIsSearchingWeb = false;
             accumulatedThought += parsed.thought;
             if (parsed.thinkingMode) latestThinkingMode = parsed.thinkingMode;
             scheduleStreamPatch();
           }
           if (parsed.thinkingDone) {
+            latestIsSearchingWeb = false;
             latestThinkingDone = true;
             if (parsed.thinkingDurationSeconds !== undefined) {
               latestThinkingDuration = parsed.thinkingDurationSeconds;
@@ -357,6 +470,7 @@ export default function App() {
             scheduleStreamPatch();
           }
           if (parsed.text) {
+            latestIsSearchingWeb = false;
             if (!receivedAnyAnswerToken) {
               receivedAnyAnswerToken = true;
               if (answerTimeoutId) {
@@ -371,6 +485,7 @@ export default function App() {
             if (parsed.thinkingMode) latestThinkingMode = parsed.thinkingMode;
             scheduleStreamPatch();
           } else if (parsed.error) {
+            latestIsSearchingWeb = false;
             if (!accumulatedText.trim() && !accumulatedThought.trim()) {
               streamFatalError = parsed.error;
             } else {
@@ -425,6 +540,17 @@ export default function App() {
       if (!accumulatedText.trim()) {
         throw new Error('Empty stream response; attempting fast multi-tier sync recovery.');
       }
+
+      if (memoryEnabled && userText && accumulatedText.trim()) {
+        const updatedMem = distillMemoryFromExchange({
+          userText,
+          assistantText: accumulatedText,
+          sessionId: currentSessionId,
+          specialtyId: activeSpecialtyId || undefined,
+          division: activeDivision,
+        });
+        setWholeTimeMemories(updatedMem);
+      }
     } catch (err: unknown) {
       if (answerTimeoutId) {
         clearTimeout(answerTimeoutId);
@@ -446,6 +572,8 @@ export default function App() {
             language: currentLanguage,
             thinkingMode: 'standard',
             specialtyId: activeSpecialtyId || undefined,
+            webSearch: shouldSearchWeb,
+            wholeTimeMemory: memoryRecall.promptContext || undefined,
           }),
         });
         if (fallbackData.text) {
@@ -459,12 +587,27 @@ export default function App() {
                     thinkingDurationSeconds: fallbackData.thinkingDurationSeconds || 1.2,
                     thinkingMode: fallbackData.thinkingMode || activeThinkingMode,
                     isThinkingActive: false,
+                    isSearchingWeb: false,
+                    searchQueries: fallbackData.searchQueries || msg.searchQueries,
+                    webSources: fallbackData.webSources || msg.webSources,
+                    searchDurationSeconds:
+                      fallbackData.searchDurationSeconds ?? msg.searchDurationSeconds,
                     modelUsed: fallbackData.model || 'High-Availability Tier',
                     switchedDueToTraffic: true,
                   }
                 : msg
             )
           );
+          if (memoryEnabled && userText) {
+            const updatedMem = distillMemoryFromExchange({
+              userText,
+              assistantText: fallbackData.text,
+              sessionId: currentSessionId,
+              specialtyId: activeSpecialtyId || undefined,
+              division: activeDivision,
+            });
+            setWholeTimeMemories(updatedMem);
+          }
         } else {
           throw new Error(fallbackData.error || 'Failed to generate guidance.');
         }
@@ -484,6 +627,7 @@ export default function App() {
                   ...msg,
                   content: `${userFriendly}`,
                   isThinkingActive: false,
+                  isSearchingWeb: false,
                 }
               : msg
           )
@@ -554,6 +698,7 @@ export default function App() {
   const handleOpenSpecialties = useCallback(() => setIsSpecialtiesOpen(true), []);
   const handleOpenHistory = useCallback(() => setIsHistoryOpen(true), []);
   const handleOpenBookmarks = useCallback(() => setIsBookmarksOpen(true), []);
+  const handleOpenMemory = useCallback(() => setIsMemoryOpen(true), []);
   const handleOpenPeaceOfIslam = useCallback(() => setIsPeaceOfIslamOpen(true), []);
   const handleOpenGlobalDawah = useCallback(() => setIsGlobalDawahOpen(true), []);
 
@@ -628,6 +773,9 @@ export default function App() {
         historyCount={sessions.length}
         onOpenBookmarks={handleOpenBookmarks}
         bookmarkCount={bookmarks.length}
+        onOpenMemory={handleOpenMemory}
+        memoryCount={wholeTimeMemories.length}
+        memoryEnabled={memoryEnabled}
         onNewChat={handleNewChat}
         onOpenVoiceDawah={() => handleOpenVoiceDawah()}
         onOpenPeaceOfIslam={handleOpenPeaceOfIslam}
@@ -1219,6 +1367,20 @@ export default function App() {
                   <span>ইতিহাস ({sessions.length})</span>
                 </button>
 
+                <button
+                  type="button"
+                  onClick={handleOpenMemory}
+                  className={`inline-flex items-center gap-1.5 px-3 py-2 min-h-[38px] rounded-xl text-xs font-semibold transition-colors cursor-pointer tabular-nums border ${
+                    memoryEnabled
+                      ? 'bg-[#E8F2EC] hover:bg-[#DAE9DF] text-[#14342B] border-[#BDD6C7]'
+                      : 'bg-[#EDE5D5] hover:bg-[#DDD3BF] text-[#5C5446] border-[#DDD3BF]'
+                  }`}
+                  title="চিরস্থায়ী হিকমাহ মেমোরি (Whole-Time Memory Vault)"
+                >
+                  <Brain className="w-3.5 h-3.5 text-[#184D33]" />
+                  <span>মেমোরি ({wholeTimeMemories.length})</span>
+                </button>
+
                 {fullChatExportSuccess && (
                   <span className="inline-flex items-center gap-1 text-xs text-[#1E6942] font-semibold animate-fade-in">
                     <CheckCircle2 className="w-3.5 h-3.5" />
@@ -1342,6 +1504,8 @@ export default function App() {
         isLoading={isLoading}
         thinkingMode={thinkingMode}
         onSelectThinkingMode={setThinkingMode}
+        webSearchEnabled={webSearchEnabled}
+        onToggleWebSearch={() => setWebSearchEnabled((prev) => !prev)}
       />
 
       {/* Lazy-Loaded Modals (mounted on demand for instant initial render & minimal memory) */}
@@ -1423,6 +1587,19 @@ export default function App() {
             onSelectSession={handleSelectSession}
             onNewChat={handleNewChat}
             onSessionsChange={setSessions}
+          />
+        )}
+
+        {isMemoryOpen && (
+          <WholeTimeMemoryModal
+            isOpen={isMemoryOpen}
+            onClose={() => setIsMemoryOpen(false)}
+            memories={wholeTimeMemories}
+            onMemoriesChange={setWholeTimeMemories}
+            memoryEnabled={memoryEnabled}
+            onToggleMemoryEnabled={() => setMemoryEnabled((prev) => !prev)}
+            sessionsCount={sessions.length}
+            bookmarksCount={bookmarks.length}
           />
         )}
 

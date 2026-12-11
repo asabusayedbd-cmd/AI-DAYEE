@@ -9,6 +9,7 @@ import {
   X,
   FileImage,
   Info,
+  Globe,
 } from 'lucide-react';
 import { ThinkingPowerMode, AttachedImage } from '../types';
 
@@ -21,6 +22,8 @@ interface InputBarProps {
   isLoading: boolean;
   thinkingMode: ThinkingPowerMode;
   onSelectThinkingMode: (mode: ThinkingPowerMode) => void;
+  webSearchEnabled?: boolean;
+  onToggleWebSearch?: () => void;
 }
 
 export const InputBar: React.FC<InputBarProps> = React.memo(({
@@ -32,6 +35,8 @@ export const InputBar: React.FC<InputBarProps> = React.memo(({
   isLoading,
   thinkingMode,
   onSelectThinkingMode,
+  webSearchEnabled = false,
+  onToggleWebSearch,
 }) => {
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -193,57 +198,86 @@ export const InputBar: React.FC<InputBarProps> = React.memo(({
             </span>
           </div>
 
-          <div className="inline-flex items-center p-0.5 rounded-lg bg-[#EFE9DC] border border-[#DDD3BF]">
-            <button
-              type="button"
-              onClick={() => onSelectThinkingMode('standard')}
-              title="স্ট্যান্ডার্ড মোড: দ্রুত ও সুনির্দিষ্ট উত্তর"
-              className={`flex items-center gap-1 px-2.5 py-1.5 rounded-md text-[11px] font-medium transition-colors cursor-pointer min-h-[32px] whitespace-nowrap ${
-                thinkingMode === 'standard'
-                  ? 'bg-[#FFFFFF] text-[#14342B] shadow-2xs font-semibold'
-                  : 'text-[#696150] hover:text-[#183B2B]'
-              }`}
-            >
-              <Zap className="w-3 h-3 text-[#B08A37]" />
-              <span>স্ট্যান্ডার্ড</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => onSelectThinkingMode('deep')}
-              title="গভীর চিন্তন মোড: বহুমাত্রিক হিকমাহ, যৌক্তিক ভিত্তি ও মনস্তাত্ত্বিক মূল্যায়ন (প্রস্তাবিত)"
-              className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-[11px] font-medium transition-colors cursor-pointer min-h-[32px] whitespace-nowrap ${
-                thinkingMode === 'deep'
-                  ? 'bg-[#183B2B] text-[#F3EFE6] shadow-2xs font-semibold'
-                  : 'text-[#696150] hover:text-[#183B2B]'
-              }`}
-            >
-              <BrainCircuit className={`w-3 h-3 ${thinkingMode === 'deep' ? 'text-[#E3D1B5]' : 'text-[#183B2B]'}`} />
-              <span>গভীর চিন্তন</span>
-              <span
-                className={`text-[9px] px-1 py-0.5 rounded font-sans font-bold leading-none ${
-                  thinkingMode === 'deep'
-                    ? 'bg-[#C79D4C]/30 text-[#F5EBD7]'
-                    : 'bg-[#E3D8C3] text-[#6B4F1F]'
+          <div className="flex flex-wrap items-center gap-2">
+            {onToggleWebSearch && (
+              <button
+                type="button"
+                id="web-search-toggle-btn"
+                onClick={onToggleWebSearch}
+                aria-pressed={webSearchEnabled}
+                title="লাইভ ওয়েব সার্চ (DeepSeek-style Search): সাম্প্রতিক সংবাদ, বৈজ্ঞানিক গবেষণা ও বিশ্বস্ত তথ্যসূত্রসহ উত্তর পান"
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[11px] font-semibold transition-colors cursor-pointer min-h-[34px] whitespace-nowrap border ${
+                  webSearchEnabled
+                    ? 'bg-[#14342B] text-[#FAF7F0] border-[#14342B] shadow-2xs'
+                    : 'bg-[#EFE9DC] text-[#4E4739] border-[#DDD3BF] hover:bg-[#E7DFCE] hover:text-[#183B2B]'
                 }`}
               >
-                PRO
-              </span>
-            </button>
+                <Globe className={`w-3.5 h-3.5 shrink-0 ${webSearchEnabled ? 'text-[#A7E3C0]' : 'text-[#184D33]'}`} />
+                <span>ওয়েব সার্চ</span>
+                <span
+                  className={`text-[9px] px-1.5 py-0.5 rounded font-sans font-bold leading-none ${
+                    webSearchEnabled
+                      ? 'bg-[#2C6B54] text-[#D8F5E3]'
+                      : 'bg-[#E2D8C4] text-[#6B6251]'
+                  }`}
+                >
+                  {webSearchEnabled ? 'ON' : 'Search'}
+                </span>
+              </button>
+            )}
 
-            <button
-              type="button"
-              onClick={() => onSelectThinkingMode('ultra')}
-              title="সর্বোচ্চ শক্তি মোড: সর্বোচ্চ যৌক্তিক গভীরতা, দর্শন ও আকিদাগত অকাট্য প্রামাণিকতা"
-              className={`flex items-center gap-1 px-2.5 py-1.5 rounded-md text-[11px] font-medium transition-colors cursor-pointer min-h-[32px] whitespace-nowrap ${
-                thinkingMode === 'ultra'
-                  ? 'bg-[#7C2D12] text-[#FFF7ED] shadow-2xs font-semibold'
-                  : 'text-[#696150] hover:text-[#7C2D12]'
-              }`}
-            >
-              <Flame className="w-3 h-3 text-[#F97316]" />
-              <span>সর্বোচ্চ শক্তি</span>
-            </button>
+            <div className="inline-flex items-center p-0.5 rounded-lg bg-[#EFE9DC] border border-[#DDD3BF]">
+              <button
+                type="button"
+                onClick={() => onSelectThinkingMode('standard')}
+                title="স্ট্যান্ডার্ড মোড: দ্রুত ও সুনির্দিষ্ট উত্তর"
+                className={`flex items-center gap-1 px-2.5 py-1.5 rounded-md text-[11px] font-medium transition-colors cursor-pointer min-h-[32px] whitespace-nowrap ${
+                  thinkingMode === 'standard'
+                    ? 'bg-[#FFFFFF] text-[#14342B] shadow-2xs font-semibold'
+                    : 'text-[#696150] hover:text-[#183B2B]'
+                }`}
+              >
+                <Zap className="w-3 h-3 text-[#B08A37]" />
+                <span>স্ট্যান্ডার্ড</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => onSelectThinkingMode('deep')}
+                title="গভীর চিন্তন মোড: বহুমাত্রিক হিকমাহ, যৌক্তিক ভিত্তি ও মনস্তাত্ত্বিক মূল্যায়ন (প্রস্তাবিত)"
+                className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-[11px] font-medium transition-colors cursor-pointer min-h-[32px] whitespace-nowrap ${
+                  thinkingMode === 'deep'
+                    ? 'bg-[#183B2B] text-[#F3EFE6] shadow-2xs font-semibold'
+                    : 'text-[#696150] hover:text-[#183B2B]'
+                }`}
+              >
+                <BrainCircuit className={`w-3 h-3 ${thinkingMode === 'deep' ? 'text-[#E3D1B5]' : 'text-[#183B2B]'}`} />
+                <span>গভীর চিন্তন</span>
+                <span
+                  className={`text-[9px] px-1 py-0.5 rounded font-sans font-bold leading-none ${
+                    thinkingMode === 'deep'
+                      ? 'bg-[#C79D4C]/30 text-[#F5EBD7]'
+                      : 'bg-[#E3D8C3] text-[#6B4F1F]'
+                  }`}
+                >
+                  PRO
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => onSelectThinkingMode('ultra')}
+                title="সর্বোচ্চ শক্তি মোড: সর্বোচ্চ যৌক্তিক গভীরতা, দর্শন ও আকিদাগত অকাট্য প্রামাণিকতা"
+                className={`flex items-center gap-1 px-2.5 py-1.5 rounded-md text-[11px] font-medium transition-colors cursor-pointer min-h-[32px] whitespace-nowrap ${
+                  thinkingMode === 'ultra'
+                    ? 'bg-[#7C2D12] text-[#FFF7ED] shadow-2xs font-semibold'
+                    : 'text-[#696150] hover:text-[#7C2D12]'
+                }`}
+              >
+                <Flame className="w-3 h-3 text-[#F97316]" />
+                <span>সর্বোচ্চ শক্তি</span>
+              </button>
+            </div>
           </div>
         </div>
 
@@ -363,6 +397,8 @@ export const InputBar: React.FC<InputBarProps> = React.memo(({
             placeholder={
               attachedImages.length > 0
                 ? 'সংযুক্ত ছবি বা ক্যালিগ্রাফি নিয়ে আপনার প্রশ্ন বা বিশ্লেষণ চান তা লিখুন... (ঐচ্ছিক)'
+                : webSearchEnabled
+                ? 'লাইভ ওয়েব সার্চ সক্রিয় — সাম্প্রতিক ঘটনা, গবেষণা বা যেকোনো প্রশ্ন লিখুন... / Ask with Live Web Search...'
                 : thinkingMode === 'ultra'
                 ? 'সর্বোচ্চ দার্শনিক ও আক্বীদাগত জটিল প্রশ্ন লিখুন... / Ask complex theological & philosophical questions...'
                 : thinkingMode === 'deep'
@@ -396,6 +432,14 @@ export const InputBar: React.FC<InputBarProps> = React.memo(({
                 ? 'Deep Reasoning: ৫-স্তরের প্রজ্ঞাপূর্ণ মনস্তাত্ত্বিক ও যৌক্তিক চিন্তন'
                 : 'Standard Hikmah: দ্রুত ও প্রাঞ্জল উপস্থাপনা'}
             </span>
+            {webSearchEnabled && (
+              <>
+                <span className="text-[#8C8476]">·</span>
+                <span className="text-[#184D33] font-semibold">
+                  Live Web Search সক্রিয়
+                </span>
+              </>
+            )}
             <span className="text-[#8C8476] hidden sm:inline">·</span>
             <span className="text-[#496556] font-medium hidden sm:inline">
               চিত্র ও ক্যালিগ্রাফি বিশ্লেষণ সক্রিয়
