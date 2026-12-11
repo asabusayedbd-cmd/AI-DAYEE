@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect, useCallback, lazy, Suspense } from 'react';
+import React, { useState, useRef, useEffect, useCallback, useMemo, lazy, Suspense } from 'react';
 import { Navbar } from './components/Navbar';
 import { ChatMessageView } from './components/ChatMessageView';
 import { ScenarioSelector } from './components/ScenarioSelector';
@@ -21,7 +21,7 @@ import {
   getCurrentSessionId,
   saveCurrentSessionId,
 } from './utils/chatHistory';
-import { BookOpen, ShieldAlert, Sparkles, GraduationCap, Compass, Scale, Atom, BrainCircuit, FileDown, Loader2, CheckCircle2, Mic, Globe2, Layers, History, Plus } from 'lucide-react';
+import { BookOpen, ShieldAlert, Sparkles, GraduationCap, Compass, Scale, Atom, BrainCircuit, FileDown, Loader2, CheckCircle2, Mic, Globe2, Layers, History, Plus, Heart, BookmarkCheck, HeartHandshake, ArrowRight } from 'lucide-react';
 
 const SakinahModal = lazy(() => import('./components/SakinahModal').then((m) => ({ default: m.SakinahModal })));
 const ScholarlyMethodologyModal = lazy(() => import('./components/ScholarlyMethodologyModal').then((m) => ({ default: m.ScholarlyMethodologyModal })));
@@ -157,7 +157,7 @@ export default function App() {
     return () => clearTimeout(timer);
   }, [messages, activeDivision, currentLanguage, activeSpecialtyId, currentSessionId, isLoading]);
 
-  const handleExportFullConversation = async () => {
+  const handleExportFullConversation = useCallback(async () => {
     if (messages.length === 0 || isExportingFullChat) return;
     setIsExportingFullChat(true);
     setFullChatExportProgress({ stage: 'উদ্যোগ নেওয়া হচ্ছে...', percent: 10 });
@@ -185,7 +185,7 @@ export default function App() {
       setIsExportingFullChat(false);
       setFullChatExportProgress(null);
     }
-  };
+  }, [messages, isExportingFullChat, activeDivision]);
 
   // Check if user input has self-harm / crisis signs
   const checkForCrisisIntent = (text: string) => {
@@ -245,7 +245,7 @@ export default function App() {
     try {
       let receivedAnyAnswerToken = false;
       const clientWatchdogMs =
-        activeThinkingMode === 'ultra' ? 36000 : activeThinkingMode === 'standard' ? 24000 : 30000;
+        activeThinkingMode === 'ultra' ? 50000 : activeThinkingMode === 'standard' ? 28000 : 40000;
       answerTimeoutId = setTimeout(() => {
         if (!receivedAnyAnswerToken && !sseWatchdogController.signal.aborted) {
           sseWatchdogController.abort();
@@ -435,7 +435,7 @@ export default function App() {
         const fallbackData = await safeFetchJson(apiUrl('/api/chat-sync'), {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          timeoutMs: 18000,
+          timeoutMs: 28000,
           body: JSON.stringify({
             messages: newHistory.map((m) => ({
               role: m.role,
@@ -494,30 +494,41 @@ export default function App() {
     }
   };
 
-  const handleSelectPrompt = (prompt: PromptTemplate) => {
-    handleSendMessage(prompt.prompt);
-  };
+  const handleSendMessageRef = useRef(handleSendMessage);
+  handleSendMessageRef.current = handleSendMessage;
+
+  const handleSendInput = useCallback(() => {
+    handleSendMessageRef.current();
+  }, []);
+
+  const handleSelectPrompt = useCallback((prompt: PromptTemplate) => {
+    handleSendMessageRef.current(prompt.prompt);
+  }, []);
 
   const handleExplainSimply = useCallback((topic: string) => {
     const prompt = `[💡 সহজ ভাষায় ব্যাখ্যা ও উদাহরণ মোড]:\n"${topic}"\n\n(অনুগ্রহ করে কোনো জটিল বা দুর্বোধ্য পরিভাষা ছাড়া, একদম সহজ প্রাঞ্জল বাংলা ও প্রাত্যহিক জীবনের বাস্তব উপমা দিয়ে যেকোনো সাধারণ মানুষ ও অমুসলিম যাতে সহজে বুঝতে পারে সেভাবে বুঝিয়ে বলুন)`;
-    handleSendMessage(prompt);
-  }, [handleSendMessage]);
+    handleSendMessageRef.current(prompt);
+  }, []);
+
+  const handleFastAnswer = useCallback((question: string) => {
+    handleSendMessageRef.current(question, undefined, 'standard');
+  }, []);
 
   const handleOpenVoiceDawah = useCallback((topic?: string) => {
     setVoiceInitialTopic(topic || '');
     setIsVoiceDawahOpen(true);
   }, []);
 
-  const handleSelectSession = (session: ChatSession) => {
+  const handleSelectSession = useCallback((session: ChatSession) => {
     setCurrentSessionId(session.id);
     setMessages(session.messages || []);
     setActiveDivision(session.division || 'common');
     if (session.language) setCurrentLanguage(session.language);
     setActiveSpecialtyId(session.specialtyId || null);
     saveCurrentSessionId(session.id);
-  };
+  }, []);
 
-  const handleNewChat = () => {
+  const handleNewChat = useCallback(() => {
     const newSession = createNewSession(activeDivision, currentLanguage, activeSpecialtyId);
     setCurrentSessionId(newSession.id);
     setMessages([]);
@@ -525,47 +536,102 @@ export default function App() {
     setAttachedImages([]);
     setShowCrisisBanner(false);
     setSessions((prev) => [newSession, ...prev.filter((s) => s.id !== newSession.id)]);
-  };
+  }, [activeDivision, currentLanguage, activeSpecialtyId]);
 
-  const handleResetChat = () => {
+  const handleResetChat = useCallback(() => {
     handleNewChat();
-  };
+  }, [handleNewChat]);
+
+  const handleOpenMethodology = useCallback(() => setIsMethodologyOpen(true), []);
+  const handleOpenSakinah = useCallback(() => setIsSakinahOpen(true), []);
+  const handleOpenCrisis = useCallback(() => setIsCrisisOpen(true), []);
+  const handleOpenAcademy = useCallback(() => setIsAcademyOpen(true), []);
+  const handleOpenTruth = useCallback(() => setIsTruthOpen(true), []);
+  const handleOpenComparative = useCallback(() => setIsComparativeOpen(true), []);
+  const handleOpenScience = useCallback(() => setIsScienceOpen(true), []);
+  const handleOpenHikmah = useCallback(() => setIsHikmahOpen(true), []);
+  const handleOpenUniversity = useCallback(() => setIsUniversityOpen(true), []);
+  const handleOpenSpecialties = useCallback(() => setIsSpecialtiesOpen(true), []);
+  const handleOpenHistory = useCallback(() => setIsHistoryOpen(true), []);
+  const handleOpenBookmarks = useCallback(() => setIsBookmarksOpen(true), []);
+  const handleOpenPeaceOfIslam = useCallback(() => setIsPeaceOfIslamOpen(true), []);
+  const handleOpenGlobalDawah = useCallback(() => setIsGlobalDawahOpen(true), []);
+
+  const bookmarkByMessageId = useMemo(() => {
+    const map = new Map<string, SavedKnowledgeBookmark>();
+    for (const b of bookmarks) {
+      map.set(b.messageId, b);
+    }
+    return map;
+  }, [bookmarks]);
+
+  const handleBookmarkMessage = useCallback(
+    (msg: ChatMessage, fallbackQuestion?: string) => {
+      const existing = bookmarkByMessageId.get(msg.id);
+      const updated = existing
+        ? removeBookmark(existing.id)
+        : addBookmark(msg, msg.associatedQuestion || fallbackQuestion || 'ইসলামিক গবেষণা', activeDivision);
+      setBookmarks(updated);
+    },
+    [bookmarkByMessageId, activeDivision]
+  );
 
   // Active specialty computation
-  const activeSpecialty =
-    ISLAMIC_SPECIALTIES.find((s) => s.id === activeSpecialtyId) || null;
+  const activeSpecialty = useMemo(
+    () => ISLAMIC_SPECIALTIES.find((s) => s.id === activeSpecialtyId) || null,
+    [activeSpecialtyId]
+  );
 
   // Get last assistant message text for live voice playback if needed
-  const lastAssistantMessage = messages
-    .filter((m) => m.role === 'assistant')
-    .slice(-1)[0]?.content;
+  const lastAssistantMessage = useMemo(() => {
+    for (let i = messages.length - 1; i >= 0; i--) {
+      if (messages[i].role === 'assistant') {
+        return messages[i].content;
+      }
+    }
+    return undefined;
+  }, [messages]);
+
+  const userMessageCount = useMemo(
+    () => messages.filter((m) => m.role === 'user').length,
+    [messages]
+  );
+  const assistantMessageCount = useMemo(
+    () => messages.filter((m) => m.role === 'assistant').length,
+    [messages]
+  );
+
+  const recentSavedSessions = useMemo(
+    () => sessions.filter((s) => s.messages && s.messages.length > 0).slice(0, 3),
+    [sessions]
+  );
 
   return (
     <div className="min-h-screen flex flex-col bg-[#FBF9F5] text-[#242724]">
       {/* Top Navbar */}
       <Navbar
-        onOpenMethodology={() => setIsMethodologyOpen(true)}
-        onOpenSakinah={() => setIsSakinahOpen(true)}
-        onOpenCrisis={() => setIsCrisisOpen(true)}
-        onOpenAcademy={() => setIsAcademyOpen(true)}
-        onOpenTruth={() => setIsTruthOpen(true)}
-        onOpenComparative={() => setIsComparativeOpen(true)}
-        onOpenScience={() => setIsScienceOpen(true)}
-        onOpenHikmah={() => setIsHikmahOpen(true)}
-        onOpenUniversity={() => setIsUniversityOpen(true)}
+        onOpenMethodology={handleOpenMethodology}
+        onOpenSakinah={handleOpenSakinah}
+        onOpenCrisis={handleOpenCrisis}
+        onOpenAcademy={handleOpenAcademy}
+        onOpenTruth={handleOpenTruth}
+        onOpenComparative={handleOpenComparative}
+        onOpenScience={handleOpenScience}
+        onOpenHikmah={handleOpenHikmah}
+        onOpenUniversity={handleOpenUniversity}
         universityDay={universityProfile.currentDay}
         universityStreak={universityProfile.streakDays}
         universityCgpa={universityProfile.cumulativeCgpa}
-        onOpenSpecialties={() => setIsSpecialtiesOpen(true)}
+        onOpenSpecialties={handleOpenSpecialties}
         activeSpecialtyTitle={activeSpecialty ? activeSpecialty.titleBn : null}
-        onOpenHistory={() => setIsHistoryOpen(true)}
+        onOpenHistory={handleOpenHistory}
         historyCount={sessions.length}
-        onOpenBookmarks={() => setIsBookmarksOpen(true)}
+        onOpenBookmarks={handleOpenBookmarks}
         bookmarkCount={bookmarks.length}
         onNewChat={handleNewChat}
         onOpenVoiceDawah={() => handleOpenVoiceDawah()}
-        onOpenPeaceOfIslam={() => setIsPeaceOfIslamOpen(true)}
-        onOpenGlobalDawah={() => setIsGlobalDawahOpen(true)}
+        onOpenPeaceOfIslam={handleOpenPeaceOfIslam}
+        onOpenGlobalDawah={handleOpenGlobalDawah}
         onResetChat={handleResetChat}
         onExportFullChat={handleExportFullConversation}
         isExportingFullChat={isExportingFullChat}
@@ -588,152 +654,438 @@ export default function App() {
       )}
 
       {/* Main Content Area */}
-      <main className="flex-1 max-w-4xl w-full mx-auto px-4 sm:px-6 py-6 flex flex-col justify-between">
+      <main className="flex-1 max-w-6xl w-full mx-auto px-3.5 sm:px-6 py-4 sm:py-6 flex flex-col justify-between">
         {messages.length === 0 ? (
-          /* Welcome View */
-          <div className="my-auto py-4 sm:py-6">
-            {/* Division Switcher Component */}
-            <DivisionSwitcher
-              activeDivision={activeDivision}
-              onSelectDivision={setActiveDivision}
-              messageCount={messages.length}
-            />
+          /* App Home Screen View */
+          <div className="my-auto py-1 sm:py-2 space-y-5">
+            {/* Compact Native App Hero Banner */}
+            <section className="rounded-3xl bg-[#14342B] text-[#FAF7F0] p-5 sm:p-7 shadow-xs border border-[#224B3E]">
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
+                {/* Left: Living Prophetic Wisdom Invitation & Primary Actions */}
+                <div className="lg:col-span-8 flex flex-col justify-between gap-4">
+                  <div>
+                    <div className="flex flex-wrap items-center gap-2 text-xs text-[#C7D7CE] mb-2">
+                      <span className="font-semibold text-[#E6D4B8]">The AI Da&apos;ee</span>
+                      <span aria-hidden="true">·</span>
+                      <span>
+                        {activeDivision === 'dayee'
+                          ? 'দাঈ একাডেমি ও প্রশিক্ষণ মোড'
+                          : 'সার্বজনীন জিজ্ঞাসা ও হিকমাহ মোড'}
+                      </span>
+                      {activeSpecialty && (
+                        <>
+                          <span aria-hidden="true">·</span>
+                          <span className="text-[#E6D4B8] font-medium">
+                            {activeSpecialty.titleBn}
+                          </span>
+                        </>
+                      )}
+                    </div>
 
-            {/* Spiritual Invitation Calligraphy Card */}
-            <div className="text-center max-w-2xl mx-auto mb-8 bg-[#FFFFFF] border border-[#EAE2D2] rounded-3xl p-6 sm:p-8 shadow-xs relative overflow-hidden">
-              <div className="w-12 h-12 mx-auto rounded-2xl bg-[#14342B] text-[#D8C7A5] flex items-center justify-center mb-4 shadow-sm">
-                <BookOpen className="w-6 h-6 text-[#E6D4B8]" />
-              </div>
+                    <div
+                      className="font-arabic text-xl sm:text-2xl md:text-[26px] text-[#FAF7F0] leading-relaxed mb-1.5"
+                      dir="rtl"
+                    >
+                      ادْعُ إِلَىٰ سَبِيلِ رَبِّكَ بِالْحِكْمَةِ وَالْمَوْعِظَةِ الْحَسَنَةِ
+                    </div>
+                    <p className="font-serif italic text-xs sm:text-sm text-[#D8C7A5] mb-2.5 max-w-2xl">
+                      {getTranslation('welcomeTranslation', currentLanguage)}
+                    </p>
+                    <p className="text-xs sm:text-sm text-[#D1DFD8] leading-relaxed max-w-2xl">
+                      {getTranslation(
+                        activeDivision === 'dayee' ? 'welcomeDescDayee' : 'welcomeDescCommon',
+                        currentLanguage
+                      )}
+                    </p>
+                  </div>
 
-              <div className="font-arabic text-xl sm:text-2xl text-[#183B2B] leading-loose mb-2">
-                ادْعُ إِلَىٰ سَبِيلِ رَبِّكَ بِالْحِكْمَةِ وَالْمَوْعِظَةِ الْحَسَنَةِ
-              </div>
-              <p className="font-serif italic text-xs sm:text-sm text-[#6C6353] mb-4">
-                {getTranslation('welcomeTranslation', currentLanguage)}
-              </p>
+                  {/* Primary App Launch Actions */}
+                  <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => handleOpenVoiceDawah()}
+                      className="inline-flex items-center justify-center gap-2 px-5 py-2.5 min-h-[44px] rounded-xl bg-[#E6D4B8] hover:bg-[#DFC9A6] active:scale-[0.985] text-[#14342B] text-xs sm:text-sm font-bold transition-[background-color,transform] cursor-pointer whitespace-nowrap"
+                    >
+                      <Mic className="w-4 h-4 text-[#14342B] shrink-0" />
+                      <span>🎙️ লাইভ ভয়েস দাওয়াহ রুম</span>
+                    </button>
 
-              <div className="h-px w-24 mx-auto bg-[#E8DEC8] mb-4" />
+                    <button
+                      type="button"
+                      onClick={handleOpenSpecialties}
+                      className="inline-flex items-center justify-center gap-2 px-5 py-2.5 min-h-[44px] rounded-xl bg-[#1E473B] hover:bg-[#255547] active:scale-[0.985] text-[#FAF7F0] border border-[#326455] text-xs sm:text-sm font-semibold transition-[background-color,transform] cursor-pointer whitespace-nowrap"
+                    >
+                      <Layers className="w-4 h-4 text-[#E6D4B8] shrink-0" />
+                      <span>🏛️ ১৪টি শাস্ত্রীয় অনুষদ</span>
+                    </button>
+                  </div>
+                </div>
 
-              <p className="text-xs sm:text-sm text-[#464A40] leading-relaxed max-w-lg mx-auto">
-                {getTranslation(
-                  activeDivision === 'dayee' ? 'welcomeDescDayee' : 'welcomeDescCommon',
-                  currentLanguage
-                )}
-              </p>
+                {/* Right: Fellowship Study & Quick Library Summary Card */}
+                <div className="lg:col-span-4 flex flex-col justify-between gap-2.5 bg-[#1B4236] border border-[#2B594B] rounded-2xl p-4">
+                  <button
+                    type="button"
+                    onClick={handleOpenUniversity}
+                    className="text-left group cursor-pointer flex-1 flex flex-col justify-between"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <span className="text-[11px] font-medium text-[#D8C7A5] block">
+                          ইসলামিক ইউনিভার্সিটি ফেলোশিপ
+                        </span>
+                        <h2 className="text-base font-bold font-serif text-[#FAF7F0] mt-0.5 group-hover:text-[#E6D4B8] transition-colors">
+                          ২ বছরের উচ্চতর কারিকুলাম
+                        </h2>
+                      </div>
+                      <GraduationCap className="w-5 h-5 text-[#E6D4B8] shrink-0" />
+                    </div>
 
-              <div className="mt-5 flex flex-wrap items-center justify-center gap-2 text-xs">
-                <button
-                  type="button"
-                  onClick={() => setIsSpecialtiesOpen(true)}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-gradient-to-r from-[#14342B] via-[#1E4D3E] to-[#14342B] text-[#FAF7F0] hover:from-[#1A4438] hover:to-[#1A4438] border border-[#2B6654] font-bold transition-all cursor-pointer shadow-sm ring-1 ring-[#D8C7A5]/50 hover:scale-102"
-                >
-                  <Layers className="w-4 h-4 text-[#E6D4B8]" />
-                  <span>🏛️ ১৪টি শাস্ত্রীয় অনুষদ ও বিশেষায়ন (Islamic Specialties Hub)</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setIsHistoryOpen(true)}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[#FAF4E6] text-[#6C5328] hover:bg-[#F2E8D2] border border-[#E0C9A6] font-bold transition-all cursor-pointer shadow-xs"
-                >
-                  <History className="w-3.5 h-3.5 text-[#855D28]" />
-                  <span>📜 সংরক্ষিত চ্যাট ইতিহাস ({sessions.length})</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setIsGlobalDawahOpen(true)}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[#14342B] text-[#E6D4B8] hover:bg-[#1C463A] border border-[#2B6654] font-bold transition-all cursor-pointer shadow-xs"
-                >
-                  <Globe2 className="w-3.5 h-3.5 text-[#E6D4B8]" />
-                  <span>🌍 আন্তর্জাতিক দাওয়াহ ও শাহাদাহ্ কেন্দ্র (Global Dawah Hub)</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleOpenVoiceDawah()}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[#14342B] text-[#FAF7F0] hover:bg-[#1C463A] border border-[#2B6654] font-bold transition-all cursor-pointer shadow-xs animate-pulse"
-                >
-                  <Mic className="w-3.5 h-3.5 text-[#E6D4B8]" />
-                  <span>🎙️ লাইভ ভয়েস দাওয়াহ রুম</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setIsHikmahOpen(true)}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#FAF4E6] text-[#855D28] hover:bg-[#F2E8D2] border border-[#E0C9A6] font-semibold transition-colors cursor-pointer shadow-2xs"
-                >
-                  <Sparkles className="w-3.5 h-3.5 text-[#B88728]" />
-                  <span>হিকমাহ দাওয়াহ মোড (Hikmah Dawah Mode)</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setIsAcademyOpen(true)}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#E2ECE5] text-[#14342B] hover:bg-[#D4E3D8] border border-[#BFD4C6] font-semibold transition-colors cursor-pointer shadow-2xs"
-                >
-                  <GraduationCap className="w-3.5 h-3.5 text-[#183B2B]" />
-                  <span>দাঈ একাডেমি ও প্রশিক্ষণ কেন্দ্র</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setIsComparativeOpen(true)}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#E7EFE9] text-[#183B2B] hover:bg-[#D9E6DD] border border-[#BFD5C6] font-semibold transition-colors cursor-pointer shadow-2xs"
-                >
-                  <Scale className="w-3.5 h-3.5 text-[#183B2B]" />
-                  <span>তুলনামূলক ধর্মতত্ত্ব ও সত্যের মানদণ্ড</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setIsScienceOpen(true)}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#E8F0EA] text-[#14342B] hover:bg-[#DAE6DC] border border-[#BBD2C2] font-semibold transition-colors cursor-pointer shadow-2xs"
-                >
-                  <Atom className="w-3.5 h-3.5 text-[#1E5642]" />
-                  <span>বিজ্ঞান, কুরআন ও গভীর চিন্তাশক্তি</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setIsTruthOpen(true)}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#FAF2E3] text-[#654316] hover:bg-[#F2E5CE] border border-[#E8D6B7] font-semibold transition-colors cursor-pointer shadow-2xs"
-                >
-                  <Sparkles className="w-3.5 h-3.5 text-[#885A1D]" />
-                  <span>অমুসলিমদের সত্য উপলব্ধি (Truth of Islam)</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setIsMethodologyOpen(true)}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#FAF6EE] text-[#554E41] hover:bg-[#F2ECE0] border border-[#DED5C5] font-medium transition-colors cursor-pointer"
-                >
-                  উসূলে ফিকহ্ ও ৪ মাজহাব →
-                </button>
+                    <div className="grid grid-cols-3 gap-2 my-3 py-2.5 border-y border-[#2B594B] tabular-nums">
+                      <div>
+                        <span className="text-[10px] text-[#B7CCC1] block">বর্তমান দিন</span>
+                        <span className="text-sm font-bold text-[#FAF7F0]">
+                          দিন {universityProfile.currentDay}
+                        </span>
+                      </div>
+                      <div>
+                        <span className="text-[10px] text-[#B7CCC1] block">ধারাবাহিকতা</span>
+                        <span className="text-sm font-bold text-[#E6D4B8]">
+                          {universityProfile.streakDays} দিন
+                        </span>
+                      </div>
+                      <div>
+                        <span className="text-[10px] text-[#B7CCC1] block">সিজিপিএ</span>
+                        <span className="text-sm font-bold text-[#FAF7F0]">
+                          {universityProfile.cumulativeCgpa.toFixed(2)}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center justify-between text-xs font-semibold text-[#E6D4B8]">
+                      <span>আজকের পাঠ ও পরীক্ষা শুরু করুন</span>
+                      <ArrowRight className="w-4 h-4 group-hover:translate-x-0.5 transition-transform" />
+                    </div>
+                  </button>
+                </div>
               </div>
 
               {activeSpecialty && (
-                <div className="mt-4 pt-3 border-t border-[#EAE2D2] flex flex-wrap items-center justify-between gap-2 text-xs bg-[#FAF8F3] px-3.5 py-2 rounded-xl">
-                  <div className="flex items-center gap-2">
-                    <span className="w-2 h-2 rounded-full bg-[#183B2B] animate-pulse" />
-                    <span className="font-bold text-[#183B2B]">
+                <div className="mt-4 pt-3 border-t border-[#265245] flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <Layers className="w-3.5 h-3.5 text-[#E6D4B8] shrink-0" />
+                    <span className="font-semibold text-[#FAF7F0] truncate">
                       সক্রিয় অনুষদ: {activeSpecialty.titleBn}
                     </span>
-                    <span className="font-arabic text-[#8A7963] hidden sm:inline">
+                    <span className="font-arabic text-[#C7D7CE] hidden sm:inline" dir="rtl">
                       ({activeSpecialty.arabicTitle})
                     </span>
                   </div>
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-3">
                     <button
                       type="button"
-                      onClick={() => setIsSpecialtiesOpen(true)}
-                      className="text-[11px] font-semibold text-[#183B2B] underline hover:text-[#14342B] cursor-pointer"
+                      onClick={handleOpenSpecialties}
+                      className="text-[11px] font-semibold text-[#E6D4B8] underline hover:text-white cursor-pointer"
                     >
                       পরিবর্তন
                     </button>
                     <button
                       type="button"
                       onClick={() => setActiveSpecialtyId(null)}
-                      className="text-[11px] font-semibold text-[#A33C3C] hover:underline cursor-pointer"
+                      className="text-[11px] font-semibold text-[#FCA5A5] hover:underline cursor-pointer"
                     >
                       রিসেট
                     </button>
                   </div>
                 </div>
               )}
+            </section>
 
-            </div>
+            {/* Segmented Mode Selector */}
+            <DivisionSwitcher
+              activeDivision={activeDivision}
+              onSelectDivision={setActiveDivision}
+              messageCount={messages.length}
+            />
+
+            {/* App Launcher Modules Grid (Horizontal Snap Carousel on Mobile · Balanced 4x3 Grid on Desktop) */}
+            <section aria-label="App Modules">
+              <div className="flex items-center justify-between mb-2.5 px-0.5">
+                <h2 className="text-base sm:text-lg font-serif font-bold text-[#183B2B]">
+                  অ্যাপ মডিউল ও একাডেমি কেন্দ্র
+                </h2>
+                <span className="text-[11px] text-[#6B6455] tabular-nums">
+                  ১২টি ইন্টারেক্টিভ সেবা
+                </span>
+              </div>
+
+              <div className="grid grid-flow-col auto-cols-[156px] sm:grid-flow-row sm:grid-cols-3 lg:grid-cols-4 gap-2.5 overflow-x-auto sm:overflow-visible pb-1 sm:pb-0 snap-x scrollbar-none">
+                <button
+                  type="button"
+                  onClick={handleOpenUniversity}
+                  className="snap-start text-left p-3.5 rounded-2xl bg-[#FFFFFF] hover:bg-[#FAF7F0] border border-[#E3DAC6] hover:border-[#C5B69B] transition-[transform,background-color,border-color] active:scale-[0.98] flex flex-col justify-between min-h-[104px] cursor-pointer"
+                >
+                  <div className="w-9 h-9 rounded-xl bg-[#EBF3EE] text-[#14342B] flex items-center justify-center mb-2">
+                    <GraduationCap className="w-4 h-4" />
+                  </div>
+                  <div>
+                    <div className="text-xs sm:text-[13px] font-bold text-[#14342B] truncate tabular-nums">
+                      বিশ্ববিদ্যালয় · দিন {universityProfile.currentDay}
+                    </div>
+                    <div className="text-[11px] text-[#686255] truncate mt-0.5">
+                      ফেলোশিপ ও দৈনিক পরীক্ষা
+                    </div>
+                  </div>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleOpenSpecialties}
+                  className="snap-start text-left p-3.5 rounded-2xl bg-[#FFFFFF] hover:bg-[#FAF7F0] border border-[#E3DAC6] hover:border-[#C5B69B] transition-[transform,background-color,border-color] active:scale-[0.98] flex flex-col justify-between min-h-[104px] cursor-pointer"
+                >
+                  <div className="w-9 h-9 rounded-xl bg-[#FAF2E4] text-[#855D28] flex items-center justify-center mb-2">
+                    <Layers className="w-4 h-4" />
+                  </div>
+                  <div>
+                    <div className="text-xs sm:text-[13px] font-bold text-[#14342B] truncate">
+                      ১৪টি শাস্ত্রীয় অনুষদ
+                    </div>
+                    <div className="text-[11px] text-[#686255] truncate mt-0.5">
+                      তাফসীর, হাদীস ও ফিকহ্
+                    </div>
+                  </div>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleOpenHikmah}
+                  className="snap-start text-left p-3.5 rounded-2xl bg-[#FFFFFF] hover:bg-[#FAF7F0] border border-[#E3DAC6] hover:border-[#C5B69B] transition-[transform,background-color,border-color] active:scale-[0.98] flex flex-col justify-between min-h-[104px] cursor-pointer"
+                >
+                  <div className="w-9 h-9 rounded-xl bg-[#FAF2E4] text-[#9C7029] flex items-center justify-center mb-2">
+                    <Sparkles className="w-4 h-4" />
+                  </div>
+                  <div>
+                    <div className="text-xs sm:text-[13px] font-bold text-[#14342B] truncate">
+                      হিকমাহ দাওয়াহ মোড
+                    </div>
+                    <div className="text-[11px] text-[#686255] truncate mt-0.5">
+                      প্রজ্ঞাপূর্ণ যুক্তি ও সহমর্মিতা
+                    </div>
+                  </div>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleOpenAcademy}
+                  className="snap-start text-left p-3.5 rounded-2xl bg-[#FFFFFF] hover:bg-[#FAF7F0] border border-[#E3DAC6] hover:border-[#C5B69B] transition-[transform,background-color,border-color] active:scale-[0.98] flex flex-col justify-between min-h-[104px] cursor-pointer"
+                >
+                  <div className="w-9 h-9 rounded-xl bg-[#EBF3EE] text-[#183B2B] flex items-center justify-center mb-2">
+                    <BrainCircuit className="w-4 h-4" />
+                  </div>
+                  <div>
+                    <div className="text-xs sm:text-[13px] font-bold text-[#14342B] truncate">
+                      দাঈ একাডেমি ও প্রশিক্ষণ
+                    </div>
+                    <div className="text-[11px] text-[#686255] truncate mt-0.5">
+                      কৌশল ও সংলাপ মেন্টরশিপ
+                    </div>
+                  </div>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleOpenComparative}
+                  className="snap-start text-left p-3.5 rounded-2xl bg-[#FFFFFF] hover:bg-[#FAF7F0] border border-[#E3DAC6] hover:border-[#C5B69B] transition-[transform,background-color,border-color] active:scale-[0.98] flex flex-col justify-between min-h-[104px] cursor-pointer"
+                >
+                  <div className="w-9 h-9 rounded-xl bg-[#EBF3EE] text-[#183B2B] flex items-center justify-center mb-2">
+                    <Scale className="w-4 h-4" />
+                  </div>
+                  <div>
+                    <div className="text-xs sm:text-[13px] font-bold text-[#14342B] truncate">
+                      তুলনামূলক ধর্মতত্ত্ব
+                    </div>
+                    <div className="text-[11px] text-[#686255] truncate mt-0.5">
+                      সত্য ধর্মের ৪টি মানদণ্ড
+                    </div>
+                  </div>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleOpenScience}
+                  className="snap-start text-left p-3.5 rounded-2xl bg-[#FFFFFF] hover:bg-[#FAF7F0] border border-[#E3DAC6] hover:border-[#C5B69B] transition-[transform,background-color,border-color] active:scale-[0.98] flex flex-col justify-between min-h-[104px] cursor-pointer"
+                >
+                  <div className="w-9 h-9 rounded-xl bg-[#EBF3EE] text-[#1E5642] flex items-center justify-center mb-2">
+                    <Atom className="w-4 h-4" />
+                  </div>
+                  <div>
+                    <div className="text-xs sm:text-[13px] font-bold text-[#14342B] truncate">
+                      বিজ্ঞান, কুরআন ও যুক্তি
+                    </div>
+                    <div className="text-[11px] text-[#686255] truncate mt-0.5">
+                      মহাবিশ্ব ও ওহির সামঞ্জস্য
+                    </div>
+                  </div>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleOpenTruth}
+                  className="snap-start text-left p-3.5 rounded-2xl bg-[#FFFFFF] hover:bg-[#FAF7F0] border border-[#E3DAC6] hover:border-[#C5B69B] transition-[transform,background-color,border-color] active:scale-[0.98] flex flex-col justify-between min-h-[104px] cursor-pointer"
+                >
+                  <div className="w-9 h-9 rounded-xl bg-[#FAF2E4] text-[#885A1D] flex items-center justify-center mb-2">
+                    <Compass className="w-4 h-4" />
+                  </div>
+                  <div>
+                    <div className="text-xs sm:text-[13px] font-bold text-[#14342B] truncate">
+                      অমুসলিমদের সত্য উপলব্ধি
+                    </div>
+                    <div className="text-[11px] text-[#686255] truncate mt-0.5">
+                      স্রষ্টার অস্তিত্ব ও যুক্তি
+                    </div>
+                  </div>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleOpenGlobalDawah}
+                  className="snap-start text-left p-3.5 rounded-2xl bg-[#FFFFFF] hover:bg-[#FAF7F0] border border-[#E3DAC6] hover:border-[#C5B69B] transition-[transform,background-color,border-color] active:scale-[0.98] flex flex-col justify-between min-h-[104px] cursor-pointer"
+                >
+                  <div className="w-9 h-9 rounded-xl bg-[#EBF3EE] text-[#183B2B] flex items-center justify-center mb-2">
+                    <Globe2 className="w-4 h-4" />
+                  </div>
+                  <div>
+                    <div className="text-xs sm:text-[13px] font-bold text-[#14342B] truncate">
+                      আন্তর্জাতিক দাওয়াহ
+                    </div>
+                    <div className="text-[11px] text-[#686255] truncate mt-0.5">
+                      বিশ্বব্যাপী দাওয়াহ ও শাহাদাহ্
+                    </div>
+                  </div>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleOpenPeaceOfIslam}
+                  className="snap-start text-left p-3.5 rounded-2xl bg-[#FFFFFF] hover:bg-[#FAF7F0] border border-[#E3DAC6] hover:border-[#C5B69B] transition-[transform,background-color,border-color] active:scale-[0.98] flex flex-col justify-between min-h-[104px] cursor-pointer"
+                >
+                  <div className="w-9 h-9 rounded-xl bg-[#FAF2E4] text-[#855D28] flex items-center justify-center mb-2">
+                    <Heart className="w-4 h-4" />
+                  </div>
+                  <div>
+                    <div className="text-xs sm:text-[13px] font-bold text-[#14342B] truncate">
+                      ইসলাম ও শান্তির বার্তা
+                    </div>
+                    <div className="text-[11px] text-[#686255] truncate mt-0.5">
+                      ভুল ধারণা নিরসন ও সম্প্রীতি
+                    </div>
+                  </div>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleOpenMethodology}
+                  className="snap-start text-left p-3.5 rounded-2xl bg-[#FFFFFF] hover:bg-[#FAF7F0] border border-[#E3DAC6] hover:border-[#C5B69B] transition-[transform,background-color,border-color] active:scale-[0.98] flex flex-col justify-between min-h-[104px] cursor-pointer"
+                >
+                  <div className="w-9 h-9 rounded-xl bg-[#F4EFE4] text-[#6E6350] flex items-center justify-center mb-2">
+                    <BookOpen className="w-4 h-4" />
+                  </div>
+                  <div>
+                    <div className="text-xs sm:text-[13px] font-bold text-[#14342B] truncate">
+                      উসূলে ফিকহ্ ও ৪ মাজহাব
+                    </div>
+                    <div className="text-[11px] text-[#686255] truncate mt-0.5">
+                      শাস্ত্রীয় দলিল ও মূলনীতি
+                    </div>
+                  </div>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleOpenSakinah}
+                  className="snap-start text-left p-3.5 rounded-2xl bg-[#FFFFFF] hover:bg-[#FAF7F0] border border-[#E3DAC6] hover:border-[#C5B69B] transition-[transform,background-color,border-color] active:scale-[0.98] flex flex-col justify-between min-h-[104px] cursor-pointer"
+                >
+                  <div className="w-9 h-9 rounded-xl bg-[#EBF3EE] text-[#306652] flex items-center justify-center mb-2">
+                    <HeartHandshake className="w-4 h-4" />
+                  </div>
+                  <div>
+                    <div className="text-xs sm:text-[13px] font-bold text-[#14342B] truncate">
+                      সাকীনাহ ও প্রশান্তি
+                    </div>
+                    <div className="text-[11px] text-[#686255] truncate mt-0.5">
+                      হতাশা দূর ও আত্মিক যিকির
+                    </div>
+                  </div>
+                </button>
+
+                <div className="snap-start p-3 rounded-2xl bg-[#FFFFFF] border border-[#E3DAC6] flex flex-col justify-between min-h-[104px]">
+                  <button
+                    type="button"
+                    onClick={handleOpenHistory}
+                    className="flex items-center justify-between gap-2 px-2 py-1.5 rounded-lg hover:bg-[#FAF7F0] text-left cursor-pointer transition-colors"
+                  >
+                    <span className="flex items-center gap-2 text-xs font-bold text-[#14342B] truncate">
+                      <History className="w-3.5 h-3.5 text-[#855D28] shrink-0" />
+                      <span>ইতিহাস</span>
+                    </span>
+                    <span className="text-[11px] font-semibold text-[#686255] tabular-nums">
+                      {sessions.length}
+                    </span>
+                  </button>
+                  <div className="h-px bg-[#F0E9DA]" />
+                  <button
+                    type="button"
+                    onClick={handleOpenBookmarks}
+                    className="flex items-center justify-between gap-2 px-2 py-1.5 rounded-lg hover:bg-[#FAF7F0] text-left cursor-pointer transition-colors"
+                  >
+                    <span className="flex items-center gap-2 text-xs font-bold text-[#14342B] truncate">
+                      <BookmarkCheck className="w-3.5 h-3.5 text-[#183B2B] shrink-0" />
+                      <span>বুকমার্ক</span>
+                    </span>
+                    <span className="text-[11px] font-semibold text-[#686255] tabular-nums">
+                      {bookmarks.length}
+                    </span>
+                  </button>
+                </div>
+              </div>
+            </section>
+
+            {/* Quick Resume Recent Conversations (Shown when user has prior saved threads) */}
+            {recentSavedSessions.length > 0 && (
+              <section aria-label="Recent Conversations">
+                <div className="flex items-center justify-between mb-2 px-0.5">
+                  <h2 className="text-sm font-serif font-bold text-[#183B2B]">
+                    সাম্প্রতিক আলোচনা চালিয়ে যান
+                  </h2>
+                  <button
+                    type="button"
+                    onClick={handleOpenHistory}
+                    className="text-xs font-semibold text-[#7A521D] hover:underline cursor-pointer"
+                  >
+                    সব দেখুন ({sessions.length})
+                  </button>
+                </div>
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
+                  {recentSavedSessions.map((sess) => (
+                    <button
+                      key={sess.id}
+                      type="button"
+                      onClick={() => handleSelectSession(sess)}
+                      className="text-left p-3.5 rounded-2xl bg-[#FFFFFF] hover:bg-[#FAF7F0] border border-[#E3DAC6] hover:border-[#C5B69B] transition-colors flex items-center justify-between gap-3 min-h-[56px] cursor-pointer"
+                    >
+                      <div className="min-w-0">
+                        <div className="text-xs font-semibold text-[#183B2B] truncate">
+                          {sess.title}
+                        </div>
+                        <div className="text-[11px] text-[#7A7263] mt-0.5 tabular-nums">
+                          {sess.division === 'dayee' ? 'দাঈ একাডেমি' : 'সার্বজনীন'} · {sess.messages.length} বার্তা
+                        </div>
+                      </div>
+                      <ArrowRight className="w-4 h-4 text-[#855D28] shrink-0" />
+                    </button>
+                  ))}
+                </div>
+              </section>
+            )}
 
             {/* Scenario Pathways */}
             <ScenarioSelector
@@ -743,8 +1095,8 @@ export default function App() {
               onSelectDivision={setActiveDivision}
             />
 
-            {/* Mufti Boundary Explanatory Banner */}
-            <div className="mt-6 p-4 rounded-2xl bg-[#F8F5EE] border border-[#E5DEC9] flex items-start gap-3 text-xs text-[#635E52] leading-relaxed">
+            {/* Mufti Boundary Explanatory Notice */}
+            <div className="p-4 rounded-2xl bg-[#F4EFE5] border border-[#E3DAC6] flex items-start gap-3 text-xs text-[#635E52] leading-relaxed">
               <ShieldAlert className="w-4 h-4 text-[#8C693E] shrink-0 mt-0.5" />
               <div>
                 <strong className="text-[#3F3B32]">Educational Guidance &amp; Mufti Boundary:</strong>{' '}
@@ -758,11 +1110,10 @@ export default function App() {
             {/* Quick Context & Division Bar */}
             <div className="mb-4 pb-3 border-b border-[#EDE6D8] flex flex-wrap items-center justify-between gap-2 text-xs text-[#7A7467]">
               <div className="flex items-center gap-2">
-                <span className="w-2 h-2 rounded-full bg-[#2E7855] animate-pulse" />
                 <span className="font-semibold text-[#183B2B]">
                   {activeDivision === 'dayee' ? 'দাঈ একাডেমি প্রশিক্ষণ বিভাগ' : 'সার্বজনীন জিজ্ঞাসা ও হেদায়াত বিভাগ'}
                 </span>
-                <span className="text-[#B3A997]">•</span>
+                <span className="text-[#B3A997]">·</span>
                 <button
                   type="button"
                   onClick={() => setActiveDivision(activeDivision === 'common' ? 'dayee' : 'common')}
@@ -771,16 +1122,16 @@ export default function App() {
                   {activeDivision === 'common' ? 'দাঈ প্রশিক্ষণে সুইচ করুন →' : 'সার্বজনীনে সুইচ করুন →'}
                 </button>
               </div>
-              <div className="flex items-center gap-2.5">
+              <div className="flex flex-wrap items-center gap-2.5">
                 <button
                   type="button"
                   onClick={() => handleOpenVoiceDawah()}
-                  className="flex items-center gap-1 text-[#14342B] font-bold bg-[#E6F0EA] px-2 py-0.5 rounded-lg border border-[#BDD6C5] hover:bg-[#D5E6DC]"
+                  className="flex items-center gap-1 text-[#14342B] font-bold bg-[#E6F0EA] px-2.5 py-1 rounded-lg border border-[#BDD6C5] hover:bg-[#D5E6DC] cursor-pointer"
                 >
                   <Mic className="w-3.5 h-3.5 text-[#1D5E3C]" />
                   <span>লাইভ ভয়েস দাওয়াহ</span>
                 </button>
-                <span className="hidden sm:inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#E5ECE7] text-[#14342B] border border-[#BFD4C6] text-[10px] font-semibold">
+                <span className="hidden sm:inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#E5ECE7] text-[#14342B] border border-[#BFD4C6] text-[10px] font-semibold">
                   <BrainCircuit className="w-3 h-3 text-[#1E5642]" />
                   {thinkingMode === 'ultra'
                     ? 'Ultra Thinking'
@@ -790,40 +1141,40 @@ export default function App() {
                 </span>
                 <button
                   type="button"
-                  onClick={() => setIsAcademyOpen(true)}
-                  className="flex items-center gap-1 text-[#183B2B] hover:underline"
+                  onClick={handleOpenAcademy}
+                  className="flex items-center gap-1 text-[#183B2B] hover:underline cursor-pointer"
                 >
                   <GraduationCap className="w-3.5 h-3.5" />
                   <span>দাঈ একাডেমি</span>
                 </button>
                 <button
                   type="button"
-                  onClick={() => setIsScienceOpen(true)}
-                  className="flex items-center gap-1 text-[#14342B] hover:underline font-medium"
+                  onClick={handleOpenScience}
+                  className="flex items-center gap-1 text-[#14342B] hover:underline font-medium cursor-pointer"
                 >
                   <Atom className="w-3.5 h-3.5 text-[#1E5642]" />
                   <span>বিজ্ঞান ও যুক্তি</span>
                 </button>
                 <button
                   type="button"
-                  onClick={() => setIsComparativeOpen(true)}
-                  className="flex items-center gap-1 text-[#183B2B] hover:underline"
+                  onClick={handleOpenComparative}
+                  className="flex items-center gap-1 text-[#183B2B] hover:underline cursor-pointer"
                 >
                   <Scale className="w-3.5 h-3.5" />
                   <span>তুলনামূলক</span>
                 </button>
                 <button
                   type="button"
-                  onClick={() => setIsTruthOpen(true)}
-                  className="flex items-center gap-1 text-[#654316] hover:underline"
+                  onClick={handleOpenTruth}
+                  className="flex items-center gap-1 text-[#654316] hover:underline cursor-pointer"
                 >
                   <Sparkles className="w-3.5 h-3.5" />
                   <span>সত্যের আলো</span>
                 </button>
                 <button
                   type="button"
-                  onClick={() => setIsSakinahOpen(true)}
-                  className="flex items-center gap-1 text-[#2B5441] hover:underline"
+                  onClick={handleOpenSakinah}
+                  className="flex items-center gap-1 text-[#2B5441] hover:underline cursor-pointer"
                 >
                   <Compass className="w-3 h-3" />
                   <span>সাকীনাহ</span>
@@ -832,26 +1183,26 @@ export default function App() {
             </div>
 
             {/* Session Action & PDF Export Bar */}
-            <div className="mb-4 p-3 bg-[#FAF7F2] border border-[#E8DFC8] rounded-2xl flex flex-wrap items-center justify-between gap-3 shadow-2xs">
+            <div className="mb-4 p-3 bg-[#FAF7F2] border border-[#E8DFC8] rounded-xl flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-center gap-2.5 text-xs text-[#585040]">
-                <div className="w-6 h-6 rounded-lg bg-[#14342B] text-[#D8C7A5] flex items-center justify-center shrink-0">
+                <div className="w-7 h-7 rounded-lg bg-[#14342B] text-[#D8C7A5] flex items-center justify-center shrink-0">
                   <BookOpen className="w-3.5 h-3.5 text-[#E6D4B8]" />
                 </div>
                 <div>
                   <span className="font-semibold text-[#183B2B]">
                     ইসলামিক সংলাপ ও গবেষণা সেশন
                   </span>
-                  <span className="text-[#8F8574] text-[11px] ml-2">
-                    ({messages.filter((m) => m.role === 'user').length} টি প্রশ্ন • {messages.filter((m) => m.role === 'assistant').length} টি উত্তর)
+                  <span className="text-[#8F8574] text-[11px] ml-2 tabular-nums">
+                    ({userMessageCount} টি প্রশ্ন · {assistantMessageCount} টি উত্তর)
                   </span>
                 </div>
               </div>
 
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
                   onClick={handleNewChat}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#EDE5D5] hover:bg-[#DDD3BF] text-[#183B2B] text-xs font-semibold transition-colors cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-3 py-2 min-h-[38px] rounded-xl bg-[#EDE5D5] hover:bg-[#DDD3BF] text-[#183B2B] text-xs font-semibold transition-colors cursor-pointer"
                   title="নতুন একটি আলোচনা বা অধিবেশন শুরু করুন"
                 >
                   <Plus className="w-3.5 h-3.5 text-[#183B2B]" />
@@ -860,8 +1211,8 @@ export default function App() {
 
                 <button
                   type="button"
-                  onClick={() => setIsHistoryOpen(true)}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#EDE5D5] hover:bg-[#DDD3BF] text-[#183B2B] text-xs font-semibold transition-colors cursor-pointer"
+                  onClick={handleOpenHistory}
+                  className="inline-flex items-center gap-1.5 px-3 py-2 min-h-[38px] rounded-xl bg-[#EDE5D5] hover:bg-[#DDD3BF] text-[#183B2B] text-xs font-semibold transition-colors cursor-pointer tabular-nums"
                   title="সংরক্ষিত চ্যাট ইতিহাস দেখুন"
                 >
                   <History className="w-3.5 h-3.5 text-[#855D28]" />
@@ -879,7 +1230,7 @@ export default function App() {
                   id="export-conversation-pdf-btn"
                   onClick={handleExportFullConversation}
                   disabled={isExportingFullChat}
-                  className="relative overflow-hidden inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#14342B] hover:bg-[#1E4D3F] text-[#FAF7F0] text-xs font-semibold shadow-xs transition-colors cursor-pointer disabled:opacity-80"
+                  className="relative overflow-hidden inline-flex items-center gap-1.5 px-3.5 py-2 min-h-[38px] rounded-xl bg-[#14342B] hover:bg-[#1E4D3F] text-[#FAF7F0] text-xs font-semibold shadow-2xs transition-colors cursor-pointer disabled:opacity-80"
                   title="সম্পূর্ণ কথোপকথনটি সুসজ্জিত ও প্রামাণিক A4 PDF হিসেবে সংরক্ষণ করুন (Zero Bottom Cut-off)"
                 >
                   {isExportingFullChat && (
@@ -892,7 +1243,7 @@ export default function App() {
                     {isExportingFullChat ? (
                       <>
                         <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                        <span className="font-mono text-[11px]">
+                        <span className="font-mono text-[11px] tabular-nums">
                           {fullChatExportProgress?.percent || 0}%
                         </span>
                         <span>ডকুমেন্ট তৈরি হচ্ছে...</span>
@@ -918,7 +1269,7 @@ export default function App() {
                     ? messages[index - 1].content
                     : undefined);
 
-                const existingBookmark = bookmarks.find((b) => b.messageId === msg.id);
+                const existingBookmark = bookmarkByMessageId.has(msg.id);
 
                 return (
                   <ChatMessageView
@@ -930,17 +1281,12 @@ export default function App() {
                     currentLanguage={currentLanguage}
                     onExplainSimply={handleExplainSimply}
                     onOpenVoiceDawah={handleOpenVoiceDawah}
-                    onFastAnswer={(q) => handleSendMessage(q, undefined, 'standard')}
-                    onBookmark={(m) => {
-                      const updated = existingBookmark
-                        ? removeBookmark(existingBookmark.id)
-                        : addBookmark(m, precedingQuestion || 'ইসলামিক গবেষণা', activeDivision);
-                      setBookmarks(updated);
-                    }}
-                    isBookmarked={Boolean(existingBookmark)}
+                    onFastAnswer={handleFastAnswer}
+                    onBookmark={(m) => handleBookmarkMessage(m, precedingQuestion)}
+                    isBookmarked={existingBookmark}
                     onRetry={
                       precedingQuestion && !isLoading
-                        ? () => handleSendMessage(precedingQuestion)
+                        ? () => handleSendMessageRef.current(precedingQuestion)
                         : undefined
                     }
                   />
@@ -954,22 +1300,21 @@ export default function App() {
 
       {/* Active Specialty Floating Bar */}
       {activeSpecialty && (
-        <div className="max-w-4xl w-full mx-auto px-4 sm:px-6 mb-1.5 animate-in fade-in slide-in-from-bottom-2 duration-150">
-          <div className="px-3.5 py-2 rounded-2xl bg-[#14342B] text-[#FAF7F0] flex items-center justify-between text-xs shadow-md border border-[#2B6654]">
-            <div className="flex items-center gap-2.5 truncate">
-              <span className="w-2 h-2 rounded-full bg-[#E6D4B8] animate-pulse shrink-0" />
+        <div className="max-w-6xl w-full mx-auto px-3.5 sm:px-6 mb-1.5 animate-fade-in">
+          <div className="px-3.5 py-2 rounded-xl bg-[#14342B] text-[#FAF7F0] flex items-center justify-between text-xs border border-[#2B6654]">
+            <div className="flex items-center gap-2 truncate">
               <Layers className="w-3.5 h-3.5 text-[#E6D4B8] shrink-0" />
               <span className="font-bold text-[#E6D4B8] truncate">
                 সক্রিয় শাস্ত্রীয় অনুষদ: {activeSpecialty.titleBn}
               </span>
-              <span className="hidden md:inline text-[11px] font-arabic text-[#C5BBAA] truncate">
+              <span className="hidden md:inline text-[11px] font-arabic text-[#C5BBAA] truncate" dir="rtl">
                 ({activeSpecialty.arabicTitle})
               </span>
             </div>
             <div className="flex items-center gap-2.5 shrink-0 ml-2">
               <button
                 type="button"
-                onClick={() => setIsSpecialtiesOpen(true)}
+                onClick={handleOpenSpecialties}
                 className="text-[11px] font-bold text-[#E6D4B8] hover:text-[#FFFFFF] underline cursor-pointer"
               >
                 অনুষদ পরিবর্তন
@@ -977,7 +1322,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => setActiveSpecialtyId(null)}
-                className="w-5 h-5 rounded-full bg-white/10 hover:bg-white/20 text-[#FAF7F0] flex items-center justify-center text-[10px] cursor-pointer transition-colors"
+                className="w-6 h-6 rounded-lg bg-white/10 hover:bg-white/20 text-[#FAF7F0] flex items-center justify-center text-[10px] cursor-pointer transition-colors"
                 title="অনুষদ রিসেট"
               >
                 ✕
@@ -993,7 +1338,7 @@ export default function App() {
         setInput={setInput}
         attachedImages={attachedImages}
         onImagesChange={setAttachedImages}
-        onSend={() => handleSendMessage()}
+        onSend={handleSendInput}
         isLoading={isLoading}
         thinkingMode={thinkingMode}
         onSelectThinkingMode={setThinkingMode}

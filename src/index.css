@@ -1,8 +1,26 @@
 @import "tailwindcss";
 
 @layer base {
+  html {
+    scroll-behavior: smooth;
+    -webkit-tap-highlight-color: transparent;
+  }
+
   body {
-    font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+    font-family: 'Hind Siliguri', 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+    text-rendering: optimizeLegibility;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    overscroll-behavior-y: contain;
+  }
+
+  button:focus-visible,
+  a:focus-visible,
+  textarea:focus-visible,
+  input:focus-visible,
+  [role="button"]:focus-visible {
+    outline: 2px solid #183B2B;
+    outline-offset: 2px;
   }
 }
 
@@ -14,20 +32,35 @@
   font-family: 'Cinzel', serif;
 }
 
-@keyframes fadeIn {
+/* Crisp tabular figures for scores, timers, and session counters */
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Smooth GPU-composited entrance animation */
+@keyframes fadeInSlide {
   from {
     opacity: 0;
+    transform: translateY(4px);
   }
   to {
     opacity: 1;
+    transform: translateY(0);
   }
 }
 
 .animate-fade-in,
 .animate-in.fade-in {
-  animation: fadeIn 0.2s ease-out both;
+  animation: fadeInSlide 0.18s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
+/* Offscreen rendering optimization for long multi-turn conversations */
+.chat-message-item {
+  content-visibility: auto;
+  contain-intrinsic-size: 220px;
+}
+
+/* Subtle refined scrollbars */
 .scrollbar-none {
   scrollbar-width: none;
   -ms-overflow-style: none;
@@ -37,4 +70,15 @@
   display: none;
 }
 
-
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

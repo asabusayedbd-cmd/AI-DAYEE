@@ -8,7 +8,6 @@ import {
   ImagePlus,
   X,
   FileImage,
-  Sparkles,
   Info,
 } from 'lucide-react';
 import { ThinkingPowerMode, AttachedImage } from '../types';
@@ -24,7 +23,7 @@ interface InputBarProps {
   onSelectThinkingMode: (mode: ThinkingPowerMode) => void;
 }
 
-export const InputBar: React.FC<InputBarProps> = ({
+export const InputBar: React.FC<InputBarProps> = React.memo(({
   input,
   setInput,
   attachedImages,
@@ -39,11 +38,11 @@ export const InputBar: React.FC<InputBarProps> = ({
   const [isDraggingOver, setIsDraggingOver] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
 
-  // Auto-resize textarea
+  // Auto-resize textarea smoothly
   useEffect(() => {
     if (textareaRef.current) {
       textareaRef.current.style.height = 'auto';
-      textareaRef.current.style.height = `${Math.min(textareaRef.current.scrollHeight, 140)}px`;
+      textareaRef.current.style.height = `${Math.min(textareaRef.current.scrollHeight, 144)}px`;
     }
   }, [input]);
 
@@ -170,8 +169,8 @@ export const InputBar: React.FC<InputBarProps> = ({
       onDragOver={handleDragOver}
       onDragLeave={handleDragLeave}
       onDrop={handleDrop}
-      className={`w-full bg-[#FBF9F5] border-t transition-colors pt-2.5 pb-3 px-3 sm:px-6 relative ${
-        isDraggingOver ? 'border-[#183B2B] bg-[#F3EFE6]' : 'border-[#E8E1D3]'
+      className={`w-full bg-[#FBF9F5]/95 backdrop-blur-sm border-t transition-colors pt-2.5 pb-[max(0.75rem,env(safe-area-inset-bottom))] px-3 sm:px-6 relative ${
+        isDraggingOver ? 'border-[#183B2B] bg-[#F3EFE6]' : 'border-[#E6DEC9]'
       }`}
     >
       <input
@@ -184,24 +183,24 @@ export const InputBar: React.FC<InputBarProps> = ({
         id="image-file-input"
       />
 
-      <div className="max-w-4xl mx-auto space-y-2">
+      <div className="max-w-6xl mx-auto space-y-2">
         {/* Thinking Power Mode Selector Bar */}
-        <div className="flex flex-wrap items-center justify-between gap-2 px-1">
-          <div className="flex items-center gap-1 text-[11px] font-medium text-[#6B6455]">
-            <span className="flex items-center gap-1 font-serif text-[#183B2B]">
-              <BrainCircuit className="w-3.5 h-3.5 text-[#183B2B]" />
-              <span className="font-semibold">🤔 চিন্তন ক্ষমতা (Thinking Power):</span>
+        <div className="flex flex-wrap items-center justify-between gap-2 px-0.5">
+          <div className="flex items-center gap-1.5 text-[11px] font-medium text-[#6B6455]">
+            <BrainCircuit className="w-3.5 h-3.5 text-[#183B2B] shrink-0" />
+            <span className="font-serif font-semibold text-[#183B2B]">
+              চিন্তন ক্ষমতা (Thinking Power):
             </span>
           </div>
 
-          <div className="inline-flex items-center p-0.5 rounded-lg bg-[#EFE9DC] border border-[#DDD3BF] shadow-2xs">
+          <div className="inline-flex items-center p-0.5 rounded-lg bg-[#EFE9DC] border border-[#DDD3BF]">
             <button
               type="button"
               onClick={() => onSelectThinkingMode('standard')}
               title="স্ট্যান্ডার্ড মোড: দ্রুত ও সুনির্দিষ্ট উত্তর"
-              className={`flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-medium transition-all cursor-pointer ${
+              className={`flex items-center gap-1 px-2.5 py-1.5 rounded-md text-[11px] font-medium transition-colors cursor-pointer min-h-[32px] whitespace-nowrap ${
                 thinkingMode === 'standard'
-                  ? 'bg-[#FFFFFF] text-[#14342B] shadow-xs font-semibold'
+                  ? 'bg-[#FFFFFF] text-[#14342B] shadow-2xs font-semibold'
                   : 'text-[#696150] hover:text-[#183B2B]'
               }`}
             >
@@ -213,15 +212,21 @@ export const InputBar: React.FC<InputBarProps> = ({
               type="button"
               onClick={() => onSelectThinkingMode('deep')}
               title="গভীর চিন্তন মোড: বহুমাত্রিক হিকমাহ, যৌক্তিক ভিত্তি ও মনস্তাত্ত্বিক মূল্যায়ন (প্রস্তাবিত)"
-              className={`flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-medium transition-all cursor-pointer ${
+              className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-[11px] font-medium transition-colors cursor-pointer min-h-[32px] whitespace-nowrap ${
                 thinkingMode === 'deep'
-                  ? 'bg-[#183B2B] text-[#F3EFE6] shadow-xs font-semibold'
+                  ? 'bg-[#183B2B] text-[#F3EFE6] shadow-2xs font-semibold'
                   : 'text-[#696150] hover:text-[#183B2B]'
               }`}
             >
               <BrainCircuit className={`w-3 h-3 ${thinkingMode === 'deep' ? 'text-[#E3D1B5]' : 'text-[#183B2B]'}`} />
-              <span>🧠 গভীর চিন্তন</span>
-              <span className="text-[9px] px-1 py-0.2 rounded bg-[#C79D4C]/30 text-[#F5EBD7] font-sans font-bold">
+              <span>গভীর চিন্তন</span>
+              <span
+                className={`text-[9px] px-1 py-0.5 rounded font-sans font-bold leading-none ${
+                  thinkingMode === 'deep'
+                    ? 'bg-[#C79D4C]/30 text-[#F5EBD7]'
+                    : 'bg-[#E3D8C3] text-[#6B4F1F]'
+                }`}
+              >
                 PRO
               </span>
             </button>
@@ -230,14 +235,14 @@ export const InputBar: React.FC<InputBarProps> = ({
               type="button"
               onClick={() => onSelectThinkingMode('ultra')}
               title="সর্বোচ্চ শক্তি মোড: সর্বোচ্চ যৌক্তিক গভীরতা, দর্শন ও আকিদাগত অকাট্য প্রামাণিকতা"
-              className={`flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-medium transition-all cursor-pointer ${
+              className={`flex items-center gap-1 px-2.5 py-1.5 rounded-md text-[11px] font-medium transition-colors cursor-pointer min-h-[32px] whitespace-nowrap ${
                 thinkingMode === 'ultra'
-                  ? 'bg-[#7C2D12] text-[#FFF7ED] shadow-xs font-semibold'
+                  ? 'bg-[#7C2D12] text-[#FFF7ED] shadow-2xs font-semibold'
                   : 'text-[#696150] hover:text-[#7C2D12]'
               }`}
             >
               <Flame className="w-3 h-3 text-[#F97316]" />
-              <span>🔥 সর্বোচ্চ শক্তি</span>
+              <span>সর্বোচ্চ শক্তি</span>
             </button>
           </div>
         </div>
@@ -250,8 +255,9 @@ export const InputBar: React.FC<InputBarProps> = ({
               <span>{uploadError}</span>
             </span>
             <button
+              type="button"
               onClick={() => setUploadError(null)}
-              className="text-[#991B1B] hover:text-[#7F1D1D] font-bold p-0.5"
+              className="text-[#991B1B] hover:text-[#7F1D1D] font-bold p-1 cursor-pointer"
             >
               ✕
             </button>
@@ -264,7 +270,7 @@ export const InputBar: React.FC<InputBarProps> = ({
             <div className="flex items-center justify-between text-xs text-[#524939] px-1">
               <span className="flex items-center gap-1.5 font-semibold">
                 <FileImage className="w-3.5 h-3.5 text-[#183B2B]" />
-                <span>📷 {attachedImages.length}টি চিত্র সংযুক্ত (Image Understanding Active)</span>
+                <span className="tabular-nums">{attachedImages.length}টি চিত্র সংযুক্ত (Image Understanding Active)</span>
               </span>
               <button
                 type="button"
@@ -280,7 +286,7 @@ export const InputBar: React.FC<InputBarProps> = ({
               {attachedImages.map((img) => (
                 <div
                   key={img.id}
-                  className="relative group bg-white border border-[#DACFBB] rounded-lg p-1 flex items-center gap-2 shadow-2xs pr-7"
+                  className="relative group bg-white border border-[#DACFBB] rounded-lg p-1 flex items-center gap-2 shadow-2xs pr-8"
                 >
                   <img
                     src={img.dataUrl}
@@ -291,7 +297,7 @@ export const InputBar: React.FC<InputBarProps> = ({
                     <p className="font-medium text-[#272B24] truncate" title={img.name}>
                       {img.name}
                     </p>
-                    <p className="text-[10px] text-[#7A7468]">
+                    <p className="text-[10px] text-[#7A7468] tabular-nums">
                       {(img.size / 1024).toFixed(0)} KB
                     </p>
                   </div>
@@ -299,7 +305,7 @@ export const InputBar: React.FC<InputBarProps> = ({
                     type="button"
                     onClick={() => handleRemoveImage(img.id)}
                     title="ছবি মুছে ফেলুন"
-                    className="absolute right-1 top-1/2 -translate-y-1/2 p-1 text-[#8C8270] hover:text-[#B91C1C] hover:bg-[#FCE8E6] rounded-full transition-colors cursor-pointer"
+                    className="absolute right-1 top-1/2 -translate-y-1/2 p-1.5 text-[#8C8270] hover:text-[#B91C1C] hover:bg-[#FCE8E6] rounded-lg transition-colors cursor-pointer"
                   >
                     <X className="w-3.5 h-3.5" />
                   </button>
@@ -308,14 +314,14 @@ export const InputBar: React.FC<InputBarProps> = ({
             </div>
 
             {/* Quick Prompts for Image Understanding */}
-            <div className="pt-1 border-t border-[#E8DFC9] flex flex-wrap items-center gap-1.5">
+            <div className="pt-1.5 border-t border-[#E8DFC9] flex flex-wrap items-center gap-1.5">
               <span className="text-[10px] text-[#786F5E] font-medium mr-1">দ্রুত প্রশ্ন:</span>
               {visualPresets.map((preset, idx) => (
                 <button
                   key={idx}
                   type="button"
                   onClick={() => setInput(preset.text)}
-                  className="px-2 py-0.5 rounded-md bg-[#FFFDF9] hover:bg-[#FAF4E6] text-[10px] font-medium text-[#183B2B] border border-[#DDD3BF] transition-colors shadow-2xs cursor-pointer"
+                  className="px-2.5 py-1 rounded-md bg-[#FFFDF9] hover:bg-[#FAF4E6] text-[10px] font-medium text-[#183B2B] border border-[#DDD3BF] transition-colors cursor-pointer"
                 >
                   {preset.label}
                 </button>
@@ -332,7 +338,7 @@ export const InputBar: React.FC<InputBarProps> = ({
               onSend();
             }
           }}
-          className="relative bg-[#FFFFFF] border border-[#DDD3C0] rounded-2xl shadow-xs focus-within:border-[#183B2B] focus-within:ring-2 focus-within:ring-[#183B2B]/10 transition-all p-2 sm:p-2.5 flex items-end gap-1.5 sm:gap-2"
+          className="relative bg-[#FFFFFF] border border-[#D8CEB9] rounded-2xl shadow-xs focus-within:border-[#183B2B] focus-within:ring-2 focus-within:ring-[#183B2B]/10 transition-all p-2 flex items-end gap-2"
         >
           {/* Attach Image Button */}
           <button
@@ -340,7 +346,7 @@ export const InputBar: React.FC<InputBarProps> = ({
             onClick={() => fileInputRef.current?.click()}
             disabled={isLoading || attachedImages.length >= 5}
             title="ছবি, ক্যালিগ্রাফি বা পাণ্ডুলিপি যুক্ত করুন (Attach Image, Quran Calligraphy, Halal Label)"
-            className="p-2 sm:p-2.5 rounded-xl bg-[#F5EFE3] hover:bg-[#ECE4D3] text-[#183B2B] transition-colors shrink-0 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed border border-[#DDD1BC] shadow-2xs"
+            className="min-w-[42px] min-h-[42px] rounded-xl bg-[#F5EFE3] hover:bg-[#ECE4D3] text-[#183B2B] transition-colors shrink-0 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed border border-[#DDD1BC] flex items-center justify-center"
           >
             <ImagePlus className="w-4 h-4 text-[#183B2B]" />
           </button>
@@ -363,14 +369,14 @@ export const InputBar: React.FC<InputBarProps> = ({
                 ? 'যেকোনো গভীর প্রশ্ন বা সংশয় লিখুন (গভীর চিন্তন সক্রিয়)... / Ask with deep Hikmah & reasoning...'
                 : 'যেকোনো ইসলামিক প্রশ্ন বা জিজ্ঞাসা লিখুন... / Ask with Hikmah in Bangla or English...'
             }
-            className="w-full bg-transparent resize-none outline-none text-sm text-[#272B24] placeholder:text-[#888377] leading-relaxed max-h-36 py-1 px-1 sm:px-2 font-normal"
+            className="w-full bg-transparent resize-none outline-none text-sm sm:text-[15px] text-[#272B24] placeholder:text-[#888377] leading-relaxed max-h-36 py-2 px-1 sm:px-1.5 font-normal"
           />
 
           <button
             type="submit"
             id="send-inquiry-btn"
             disabled={!canSubmit}
-            className="p-2.5 rounded-xl bg-[#183B2B] text-[#F3EFE7] hover:bg-[#122E22] disabled:opacity-40 disabled:hover:bg-[#183B2B] transition-all shrink-0 cursor-pointer disabled:cursor-not-allowed shadow-2xs"
+            className="min-w-[42px] min-h-[42px] px-3 rounded-xl bg-[#183B2B] text-[#F3EFE7] hover:bg-[#122E22] disabled:opacity-40 disabled:hover:bg-[#183B2B] transition-colors shrink-0 cursor-pointer disabled:cursor-not-allowed flex items-center justify-center"
             title="Send to The AI Da'ee"
           >
             {isLoading ? (
@@ -383,7 +389,6 @@ export const InputBar: React.FC<InputBarProps> = ({
 
         <div className="flex flex-wrap items-center justify-between gap-2 px-1 text-[11px] text-[#7A7468]">
           <span className="inline-flex items-center gap-1.5">
-            <span className="w-1.5 h-1.5 rounded-full bg-[#2E7855] animate-pulse" />
             <span className="font-semibold text-[#183B2B]">
               {thinkingMode === 'ultra'
                 ? 'Ultra Thinking: সর্বোচ্চ দার্শনিক ও আক্বীদাগত তাহকীক'
@@ -391,9 +396,9 @@ export const InputBar: React.FC<InputBarProps> = ({
                 ? 'Deep Reasoning: ৫-স্তরের প্রজ্ঞাপূর্ণ মনস্তাত্ত্বিক ও যৌক্তিক চিন্তন'
                 : 'Standard Hikmah: দ্রুত ও প্রাঞ্জল উপস্থাপনা'}
             </span>
-            <span className="text-[#8C8476] hidden sm:inline">•</span>
+            <span className="text-[#8C8476] hidden sm:inline">·</span>
             <span className="text-[#496556] font-medium hidden sm:inline">
-              📷 চিত্র ও ক্যালিগ্রাফি বিশ্লেষণ সক্রিয়
+              চিত্র ও ক্যালিগ্রাফি বিশ্লেষণ সক্রিয়
             </span>
           </span>
           <span className="text-[11px] text-[#8C8476] ml-auto hidden sm:inline">
@@ -403,6 +408,6 @@ export const InputBar: React.FC<InputBarProps> = ({
       </div>
     </div>
   );
-};
+});
 
-
+InputBar.displayName = 'InputBar';

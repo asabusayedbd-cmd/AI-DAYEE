@@ -265,7 +265,7 @@ const ChatMessageViewInner: React.FC<ChatMessageViewProps> = ({
 
   if (isUser) {
     return (
-      <div className="flex justify-end mb-5">
+      <div className="chat-message-item flex justify-end mb-5">
         <div className="max-w-2xl bg-[#EBE4D5] text-[#2C3028] px-4 py-3 rounded-2xl rounded-tr-xs border border-[#DFD5C2] shadow-2xs space-y-2.5">
           <div className="flex items-center justify-between gap-2 text-xs font-semibold text-[#665D4D]">
             <div className="flex items-center gap-1.5">
@@ -273,7 +273,7 @@ const ChatMessageViewInner: React.FC<ChatMessageViewProps> = ({
               <span>Seeker&apos;s Inquiry</span>
             </div>
             {message.images && message.images.length > 0 && (
-              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#E0D7C4] text-[#4A4335] text-[10px] font-medium border border-[#D5C9B3]">
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#E0D7C4] text-[#4A4335] text-[10px] font-medium border border-[#D5C9B3] tabular-nums">
                 <ImageIcon className="w-3 h-3 text-[#183B2B]" />
                 <span>{message.images.length}টি চিত্র সংযুক্ত</span>
               </span>
@@ -357,31 +357,32 @@ const ChatMessageViewInner: React.FC<ChatMessageViewProps> = ({
   }
 
   return (
-    <div className="flex justify-start mb-6 w-full">
-      <div className="w-full bg-[#FFFFFF] border border-[#E8E1D1] rounded-2xl rounded-tl-xs p-5 sm:p-6 shadow-xs relative group transition-all">
+    <div className="chat-message-item flex justify-start mb-6 w-full">
+      <div className="w-full bg-[#FFFFFF] border border-[#E6DFCE] rounded-2xl rounded-tl-xs p-5 sm:p-6 shadow-xs relative group transition-colors">
         {/* Header of AI Da'ee Message */}
         <div className="flex flex-wrap items-center justify-between pb-3 mb-4 border-b border-[#F0EAE0] gap-2">
           <div className="flex items-center gap-2.5">
-            <div className="w-7 h-7 rounded-lg bg-[#183B2B] text-[#D8C7A5] flex items-center justify-center shadow-2xs shrink-0">
+            <div className="w-7 h-7 rounded-lg bg-[#183B2B] text-[#D8C7A5] flex items-center justify-center shrink-0">
               <BookOpen className="w-3.5 h-3.5 text-[#E6D4B8]" />
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
               <span className="text-sm font-semibold text-[#183B2B] font-serif">
                 The AI Da&apos;ee
               </span>
+              <span className="text-[#CBC1AF] text-xs hidden sm:inline">·</span>
               {(message.division || division) === 'dayee' ? (
-                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#E7EFEA] text-[#14342B] border border-[#BFD5C6]">
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold bg-[#E7EFEA] text-[#14342B] border border-[#BFD5C6]">
                   <GraduationCap className="w-3 h-3 text-[#14342B]" />
                   <span>দাঈ প্রশিক্ষণ</span>
                 </span>
               ) : (
-                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#FAF3E6] text-[#78511E] border border-[#E9D8BD]">
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold bg-[#FAF3E6] text-[#78511E] border border-[#E9D8BD]">
                   <Sparkles className="w-3 h-3 text-[#78511E]" />
                   <span>সার্বজনীন</span>
                 </span>
               )}
               {message.specialtyId && (
-                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#14342B] text-[#E6D4B8] border border-[#2B6654]">
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold bg-[#14342B] text-[#E6D4B8] border border-[#2B6654]">
                   <Layers className="w-3 h-3 text-[#E6D4B8]" />
                   <span className="capitalize">{message.specialtyId.replace('_', ' ')}</span>
                 </span>
@@ -389,7 +390,7 @@ const ChatMessageViewInner: React.FC<ChatMessageViewProps> = ({
               {message.switchedDueToTraffic && (
                 <span
                   title={`উচ্চ ট্রাফিকের কারণে নিরবচ্ছিন্ন সার্ভিসের জন্য স্বয়ংক্রিয়ভাবে বিকল্প মডেলে (${message.modelUsed || 'High-Availability'}) স্থানান্তর করা হয়েছে`}
-                  className="hidden sm:inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium bg-[#E8F2EC] text-[#1D5E3C] border border-[#BFDBC9]"
+                  className="hidden sm:inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-medium bg-[#E8F2EC] text-[#1D5E3C] border border-[#BFDBC9]"
                 >
                   <CheckCircle2 className="w-3 h-3 text-[#1D5E3C]" />
                   <span>বিকল্প মডেলে অটো-সুইচ</span>

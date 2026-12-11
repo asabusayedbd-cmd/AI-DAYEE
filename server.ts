@@ -14,29 +14,29 @@ interface ModelTier {
   tierDescription: string;
 }
 
-// Multi-tier free-tier model hierarchy ensuring zero downtime and fast bounded latency
-// Utilizing Gemini 4 Hydrogen & Gemini 3.1 Flash Lite with snappy thinking levels
+// Multi-tier free-tier model hierarchy prioritizing Gemini 3.5 Flash Lite (fastest healthy native thinking)
+// with Gemini 4 Hydrogen & Flash Lite 3.1 as automatic resilience fallbacks
 const MODEL_TIERS: ModelTier[] = [
   {
-    name: "gemini-3.1-flash-lite",
+    name: "gemini-3.5-flash-lite",
     useThinking: true,
     thinkingLevel: ThinkingLevel.MEDIUM,
-    maxAnswerWaitMs: 14000,
-    tierDescription: "Primary Flash Lite 3.1 with Deep Medium Thinking",
+    maxAnswerWaitMs: 16000,
+    tierDescription: "Primary Gemini 3.5 Flash Lite with Deep Prophetic Hikmah Thinking",
   },
   {
     name: "gemini-4-hydrogen",
     useThinking: true,
     thinkingLevel: ThinkingLevel.LOW,
-    maxAnswerWaitMs: 12000,
-    tierDescription: "Gemini 4 Hydrogen with Fast Low Thinking",
+    maxAnswerWaitMs: 10000,
+    tierDescription: "Gemini 4 Hydrogen Fallback (Low Thinking)",
   },
   {
     name: "gemini-3.1-flash-lite",
     useThinking: true,
-    thinkingLevel: ThinkingLevel.LOW,
+    thinkingLevel: ThinkingLevel.MEDIUM,
     maxAnswerWaitMs: 9000,
-    tierDescription: "Flash Lite (3.1) Fast Low Mode",
+    tierDescription: "Flash Lite 3.1 Resilience Fallback",
   },
 ];
 
@@ -82,59 +82,17 @@ function getOrderedTiersForMode(thinkingMode: "standard" | "deep" | "ultra" = "d
   if (thinkingMode === "standard") {
     customTiers = [
       {
-        name: "gemini-3.1-flash-lite",
+        name: "gemini-3.5-flash-lite",
         useThinking: true,
         thinkingLevel: ThinkingLevel.LOW,
-        maxAnswerWaitMs: 10000,
-        tierDescription: "Flash Lite 3.1 (Fast Low Thinking)",
-      },
-      {
-        name: "gemini-4-hydrogen",
-        useThinking: true,
-        thinkingLevel: ThinkingLevel.LOW,
-        maxAnswerWaitMs: 12000,
-        tierDescription: "Gemini 4 Hydrogen (Fast Low Thinking)",
-      },
-    ];
-  } else if (thinkingMode === "ultra") {
-    customTiers = [
-      {
-        name: "gemini-3.1-flash-lite",
-        useThinking: true,
-        thinkingLevel: ThinkingLevel.HIGH,
-        maxAnswerWaitMs: 20000,
-        tierDescription: "Primary Flash Lite 3.1 (ULTRA Deep High Thinking)",
-      },
-      {
-        name: "gemini-4-hydrogen",
-        useThinking: true,
-        thinkingLevel: ThinkingLevel.MEDIUM,
-        maxAnswerWaitMs: 15000,
-        tierDescription: "Gemini 4 Hydrogen Fallback (Medium Thinking)",
-      },
-      {
-        name: "gemini-3.1-flash-lite",
-        useThinking: true,
-        thinkingLevel: ThinkingLevel.MEDIUM,
-        maxAnswerWaitMs: 10000,
-        tierDescription: "Flash Lite 3.1 (Resilient Medium Thinking)",
-      },
-    ];
-  } else {
-    // Fast Balanced Deep mode (default): Flash Lite 3.1 MEDIUM thinking preserves deep scholarship at top speed
-    customTiers = [
-      {
-        name: "gemini-3.1-flash-lite",
-        useThinking: true,
-        thinkingLevel: ThinkingLevel.MEDIUM,
         maxAnswerWaitMs: 14000,
-        tierDescription: "Primary Flash Lite 3.1 (DEEP Medium Thinking)",
+        tierDescription: "Primary Gemini 3.5 Flash Lite (Fast Low Hikmah Thinking)",
       },
       {
         name: "gemini-4-hydrogen",
         useThinking: true,
         thinkingLevel: ThinkingLevel.LOW,
-        maxAnswerWaitMs: 12000,
+        maxAnswerWaitMs: 10000,
         tierDescription: "Gemini 4 Hydrogen Fallback (Fast Low Thinking)",
       },
       {
@@ -142,7 +100,70 @@ function getOrderedTiersForMode(thinkingMode: "standard" | "deep" | "ultra" = "d
         useThinking: true,
         thinkingLevel: ThinkingLevel.LOW,
         maxAnswerWaitMs: 9000,
-        tierDescription: "Flash Lite 3.1 (Fast Low Thinking)",
+        tierDescription: "Flash Lite 3.1 Fallback (Fast Low Thinking)",
+      },
+    ];
+  } else if (thinkingMode === "ultra") {
+    customTiers = [
+      {
+        name: "gemini-3.5-flash-lite",
+        useThinking: true,
+        thinkingLevel: ThinkingLevel.HIGH,
+        maxAnswerWaitMs: 24000,
+        tierDescription: "Primary Gemini 3.5 Flash Lite (ULTRA High Hikmah Mastery)",
+      },
+      {
+        name: "gemini-3.5-flash-lite",
+        useThinking: true,
+        thinkingLevel: ThinkingLevel.LOW,
+        maxAnswerWaitMs: 11000,
+        tierDescription: "Gemini 3.5 Flash Lite Fallback (Fast Low Thinking)",
+      },
+      {
+        name: "gemini-4-hydrogen",
+        useThinking: true,
+        thinkingLevel: ThinkingLevel.MEDIUM,
+        maxAnswerWaitMs: 12000,
+        tierDescription: "Gemini 4 Hydrogen Fallback (Medium Thinking)",
+      },
+      {
+        name: "gemini-3.1-flash-lite",
+        useThinking: true,
+        thinkingLevel: ThinkingLevel.LOW,
+        maxAnswerWaitMs: 9000,
+        tierDescription: "Flash Lite 3.1 Fallback (Low Thinking)",
+      },
+    ];
+  } else {
+    // Default Deep Hikmah mode: Gemini 3.5 Flash Lite MEDIUM thinking for rich wisdom & ~4-10s delivery
+    customTiers = [
+      {
+        name: "gemini-3.5-flash-lite",
+        useThinking: true,
+        thinkingLevel: ThinkingLevel.MEDIUM,
+        maxAnswerWaitMs: 18000,
+        tierDescription: "Primary Gemini 3.5 Flash Lite (DEEP Medium Hikmah)",
+      },
+      {
+        name: "gemini-3.5-flash-lite",
+        useThinking: true,
+        thinkingLevel: ThinkingLevel.LOW,
+        maxAnswerWaitMs: 11000,
+        tierDescription: "Gemini 3.5 Flash Lite (Fast Low Fallback)",
+      },
+      {
+        name: "gemini-4-hydrogen",
+        useThinking: true,
+        thinkingLevel: ThinkingLevel.LOW,
+        maxAnswerWaitMs: 10000,
+        tierDescription: "Gemini 4 Hydrogen Resilience Fallback",
+      },
+      {
+        name: "gemini-3.1-flash-lite",
+        useThinking: true,
+        thinkingLevel: ThinkingLevel.LOW,
+        maxAnswerWaitMs: 9000,
+        tierDescription: "Flash Lite 3.1 Resilience Fallback",
       },
     ];
   }
@@ -153,7 +174,8 @@ function getOrderedTiersForMode(thinkingMode: "standard" | "deep" | "ultra" = "d
   const coolingTiers: ModelTier[] = [];
 
   for (const tier of availableTiers) {
-    if (isModelCoolingDown(tier.name)) {
+    const tierLevelKey = `${tier.name}:${tier.thinkingLevel || "default"}`;
+    if (isModelCoolingDown(tier.name) || isModelCoolingDown(tierLevelKey)) {
       coolingTiers.push(tier);
     } else {
       readyTiers.push(tier);
@@ -244,30 +266,103 @@ function generateEmergencyScholarResponse(
 💡 *ইসলাম ও খ্রিস্টধর্মের তুলনামূলক বিষয়ে আপনার যেকোনো প্রশ্নের আন্তরিক উত্তর দিতে আমরা প্রস্তুত।*`;
     }
 
-    return `### 🌿 ইসলামিক প্রজ্ঞাপূর্ণ দিকনির্দেশনা (Scholarly Hikmah Guidance)
+    if (q.includes("পাপ") || q.includes("গুনাহ") || q.includes("ক্ষমা") || q.includes("তাওবা") || q.includes("তওবা") || q.includes("sin") || q.includes("forgive") || q.includes("repent") || q.includes("হতাশ") || q.includes("hopeless")) {
+      return `### 🕊️ আল্লাহর অসীম রহমত, ক্ষমা ও আশাভরা প্রত্যাবর্তন
 
-**১. মূলনীতি:**
-ইসলামের মূল শিক্ষা হলো এক স্রষ্টার একনিষ্ঠ ইবাদত (তাওহীদ), মানবকল্যাণ, আত্মিক পবিত্রতা এবং সত্য ও ন্যায়ের প্রতিষ্ঠা। রাসূলুল্লাহ ﷺ বলেছেন: *"জ্ঞান অর্জন করা প্রত্যেক মুসলমানের উপর ফরজ।"* — (সুনান ইবনে মাজাহ)
+একজন মা তার হারিয়ে যাওয়া সন্তানকে ফিরে পেলে যেমন বুকে জড়িয়ে ধরেন, আল্লাহ তা'আলা তার অনুতপ্ত বান্দাকে ফিরে পেলে তার চেয়েও বহুগুণ বেশি ভালোবাসেন ও আনন্দিত হন। পাপের পাহাড় যত বড়ই হোক, আল্লাহর রহমতের সাগরের সামনে তা এক ফোঁটা শিশিরের মতোই তুচ্ছ।
 
-**২. যুক্তি ও গবেষণার আহ্বান:**
-পবিত্র কুরআনে আল্লাহ তা'আলা মানবজাতিকে গভীর চিন্তা, গবেষণা ও বিবেক খাটানোর নির্দেশ দিয়েছেন (*আফালা তা'ক্বিলুন - তোমরা কি বিবেক খাটাবে না?*)।
+> قُلْ يَا عِبَادِيَ الَّذِينَ أَسْرَفُوا عَلَىٰ أَنفُسِهِمْ لَا تَقْنَطُوا مِن رَّحْمَةِ اللَّهِ ۚ إِنَّ اللَّهَ يَغْفِرُ الذُّنُوبَ جَمِيعًا ۚ إِنَّهُ هُوَ الْغَفُورُ الرَّحِيمُ
+> *"বলুন, হে আমার বান্দারা, যারা নিজেদের ওপর সীমালঙ্ঘন করেছ! তোমরা আল্লাহর রহমত থেকে নিরাশ হয়ো না। নিশ্চয়ই আল্লাহ সমস্ত গুনাহ ক্ষমা করে দেবেন। নিশ্চয়ই তিনি অত্যন্ত ক্ষমাশীল, পরম দয়ালু।"* — (সূরা আয-যুমার ৩৯:৫৩)
+
+হতাশা হলো শয়তানের সবচেয়ে বড় ফাঁদ—সে চায় মানুষ যেন ভাবে "আমার আর ফেরার পথ নেই"। অথচ যতক্ষণ আপনার নিঃশ্বাস চলমান, তাওবাহর দরজা আপনার জন্য সম্পূর্ণ খোলা। এখনই অজু করে দুই রাকাত সালাতুল তাওবাহ পড়ে আন্তরিকভাবে ক্ষমা চান; আল্লাহ কেবল ক্ষমা করেন না, আন্তরিক তাওবাহর মাধ্যমে পাপগুলোকে নেকীতে পরিবর্তন করে দিতে পারেন (সূরা আল-ফুরক্বান ২৫:৭০)।`;
+    }
+
+    if (
+      q.includes("নামাজ") ||
+      q.includes("সালাত") ||
+      q.includes("খুশু") ||
+      q.includes("সিজদা") ||
+      q.includes("salah") ||
+      q.includes("salat") ||
+      q.includes("prayer") ||
+      q.includes("khushu")
+    ) {
+      return `### 🕌 সালাতে মনোযোগ (খুশু) ও আত্মিক প্রশান্তি
+
+**১. সালাত কোনো যান্ত্রিক দায়িত্ব নয়, এটি স্রষ্টার সাথে একান্ত সাক্ষাৎ:**
+নামাজে মন ছুটে যাওয়ার মূল কারণ হলো তাড়াহুড়া এবং অর্থ না বুঝে অভ্যাসবশত পড়া। অজু করার মুহূর্ত থেকেই অন্তরকে প্রস্তুত করুন যে আপনি এখন সমগ্র মহাবিশ্বের মালিকের সামনে দাঁড়াতে যাচ্ছেন।
+
+**২. বাস্তব ৩টি উপায়:**
+- নামাজে দাঁড়িয়ে তেলাওয়াতের গতি অর্ধেক কমিয়ে দিন এবং প্রতিটি আয়াতের পর সামান্য থামুন।
+- অন্তত সূরা ফাতেহা ও শেষ ছোট সূরাগুলোর বাংলা অর্থ আত্মস্থ করুন, যাতে হৃদয় কথোপকথনের স্বাদ পায়।
+- রাসূলুল্লাহ ﷺ বলেছেন: *"মুমিনের জন্য তার শেষ সিজদায় আল্লাহর সবচেয়ে নিকটবর্তী হওয়া সম্ভব।"* — (সহীহ মুসলিম ৪৮২)
 
 ---
-*আপনার সুনির্দিষ্ট জিজ্ঞাসার উপর ভিত্তি করে আরও বিস্তারিত জানতে মেসেজ টাইপ করুন বা লাইভ ভয়েস বাটন ব্যবহার করুন।*`;
+💡 *ক্লাউড এআই সাময়িকভাবে উচ্চ ট্রাফিকের সম্মুখীন হওয়ায় এই সংক্ষিপ্ত নির্দেশিকা দেখানো হয়েছে; বিস্তারিত পূর্ণাঙ্গ বিশ্লেষণের জন্য পুনরায় চেষ্টা করুন।*`;
+    }
+
+    if (
+      q.includes("কুরআন") ||
+      q.includes("বিকৃত") ||
+      q.includes("বিজ্ঞান") ||
+      q.includes("quran") ||
+      q.includes("preserved") ||
+      q.includes("science") ||
+      q.includes("বৈজ্ঞানিক")
+    ) {
+      return `### 📖 আল-কুরআনের ঐতিহাসিক সংরক্ষণ ও সত্যতা
+
+**১. স্মৃতি ও পাণ্ডুলিপির দ্বিস্তরীয় সংরক্ষণ:**
+নাযিল হওয়ার প্রথম দিন থেকেই লাখ লাখ হাফেজের বুকে হুবহু মুখস্থ এবং সাহাবীদের লিখিত মুসহাফে সংরক্ষণের পাশাপাশি প্রাচীন পাণ্ডুলিপিগুলোর (যেমন বার্মিংহাম ও তোপকাপি পাণ্ডুলিপি) সাথে বর্তমান মুসহাফের অক্ষরে-অক্ষরে পূর্ণ মিল রয়েছে।
+
+**২. অবিকৃত থাকার কুরআনিক ঘোষণা:**
+> إِنَّا نَحْنُ نَزَّلْنَا الذِّكْرَ وَإِنَّا لَهُ لَحَافِظُونَ
+> *"নিশ্চয়ই আমিই এই উপদেশবাণী (কুরআন) অবতীর্ণ করেছি এবং আমিই এর সংরক্ষক।"* — (সূরা আল-হিজর ১৫:৯)
+
+---
+💡 *ক্লাউড এআই সাময়িকভাবে উচ্চ ট্রাফিকের সম্মুখীন হওয়ায় এই সংক্ষিপ্ত নির্দেশিকা দেখানো হয়েছে; পূর্ণাঙ্গ গবেষণার জন্য পুনরায় চেষ্টা করুন।*`;
+    }
+
+    if (
+      q.includes("দান") ||
+      q.includes("সদকা") ||
+      q.includes("যাকাত") ||
+      q.includes("সুদ") ||
+      q.includes("রিবা") ||
+      q.includes("অর্থ") ||
+      q.includes("zakat") ||
+      q.includes("charity") ||
+      q.includes("riba")
+    ) {
+      return `### 🤲 ইসলামী অর্থনীতি, দান-সদকা ও পবিত্র উপার্জন
+
+**১. সম্পদের প্রকৃত মালিকানা ও বরকত:**
+ইসলামে সম্পদ মানুষের কাছে আল্লাহর আমানত। যাকাত ও সদকা সম্পদ কমায় না, বরং পবিত্র করে ও সমাজে অর্থনৈতিক ভারসাম্য রক্ষা করে।
+
+**২. কুরআন ও সুন্নাহর দলিল:**
+> مَثَلُ الَّذِينَ يُنْفِقُونَ أَمْوَالَهُمْ فِي سَبِيلِ اللَّهِ كَمَثَلِ حَبَّةٍ أَنْبَتَتْ سَبْعَ سَنَابِلَ
+> *"যারা আল্লাহর পথে নিজেদের সম্পদ ব্যয় করে, তাদের উপমা একটি বীজের মতো, যা সাতটি শীষ উৎপন্ন করে এবং প্রতিটি শীষে থাকে শত শস্যদানা।"* — (সূরা আল-বাকারা ২:২৬১)
+
+---
+💡 *ক্লাউড এআই সাময়িকভাবে উচ্চ ট্রাফিকের সম্মুখীন হওয়ায় এই সংক্ষিপ্ত উত্তর দেখানো হয়েছে; সম্পূর্ণ বিশ্লেষণের জন্য পুনরায় চেষ্টা করুন।*`;
+    }
+
+    const querySnippet = userQuery.trim().slice(0, 140);
+    return `### 🌿 "${querySnippet || "আপনার জিজ্ঞাসা"}" — প্রজ্ঞাপূর্ণ দিকনির্দেশনা
+
+আপনার জিজ্ঞাসা (**"${querySnippet || "ইসলামী দিকনির্দেশনা"}"**) গভীর চিন্তা ও তাফসীর-সুন্নাহর আলোকে বিশ্লেষণের দাবি রাখে:
+
+১. **সঠিক মূলনীতি ও হিকমাহ:** প্রতিটি প্রশ্নের সমাধানে আকল (বিশুদ্ধ যুক্তি), ফিতরাত (মানবস্বভাব) এবং কুরআন-সুন্নাহর অকাট্য মূলনীতির সমন্বয় জরুরি (*সূরা আন-নাহল ১৬:১২৫*)।
+২. **সংক্ষিপ্ত সার্ভিস নোটিশ:** এই মুহূর্তে রিমোট এআই সার্ভার সাময়িকভাবে উচ্চ ট্রাফিকের সম্মুখীন হয়েছে (High demand spike)। ওপরের **"পুনরায় উত্তর তৈরি করুন"** বাটনে ক্লিক করলে এই সুনির্দিষ্ট প্রশ্নের পূর্ণাঙ্গ, গভীর ও দলিলসমৃদ্ধ উত্তর সাথে সাথে তৈরি হয়ে যাবে।`;
   }
 
-  // English default emergency response
-  return `### 🌿 Islamic Scholarly Guidance & Universal Reason
+  const cleanSnippet = userQuery.trim().slice(0, 140);
+  // English / International query-aware emergency response
+  return `### 🌿 Scholarly Hikmah Guidance on "${cleanSnippet || "Your Inquiry"}"
 
-**1. Foundational Principle (Tawheed & Wisdom):**
-Islam calls humanity to the pure worship of the One Creator without intermediaries, rooted in justice, intellectual inquiry, and deep compassionate character.
+Your specific question (**"${cleanSnippet || "Islamic Inquiry"}"**) merits a complete, source-grounded response uniting sound reason, living *Hikmah*, and Qur'an/Sunnah evidence (Surah An-Nahl 16:125; Surah Ali 'Imran 3:190).
 
-**2. Harmony of Faith & Reason:**
-The Qur'an consistently invites human intellect to reflect upon the universe, nature, and moral conscience:
-> *"Indeed, in the creation of the heavens and the earth and the alternation of night and day are signs for people of reason."* — (Surah Ali 'Imran 3:190)
-
----
-*Please feel free to continue the conversation or ask specific follow-up questions.*`;
+The live cloud AI servers experienced a temporary high demand spike while completing this request. Please click **"পুনরায় উত্তর তৈরি করুন"** (Retry) right above to generate the full, tailored response for this exact question immediately.`;
 }
 
 /**
@@ -394,16 +489,18 @@ function generateEmergencyScholarThoughtProcess(
 3. **ঐতিহাসিক ও শাস্ত্রীয় সমন্বয়:** যিশু খ্রিষ্টের মূল ঐতিহাসিক দাওয়াহ ছিল বিশুদ্ধ তাওহীদ ও স্রষ্টার একত্ববাদ।`;
     }
 
-    return `### 🧠 তাহকীক ও প্রজ্ঞাপূর্ণ চিন্তন ধারা (Hikmah Deliberation Trace)
-1. **জিজ্ঞাসা মূল্যায়ন:** প্রশ্নটির গভীরতা পর্যালোচনা করে ইসলামের প্রজ্ঞাময় দিকনির্দেশনা প্রস্তুত করা।
-2. **যৌক্তিক ও আক্বীদাগত কাঠামো:** আকল ও ওহির সামঞ্জস্য নিশ্চিতকরণ এবং দলীলভিত্তিক বিশ্লেষণ।
-3. **উপস্থাপন:** আন্তরিক ও সাবলীল ভাষায় হৃদয়ে আত্মিক শান্তি (সাকীনাহ) স্থাপন।`;
+    const qTopic = userQuery.trim().slice(0, 90) || "জিজ্ঞাসা";
+    return `### 🧠 তাহকীক ও প্রজ্ঞাপূর্ণ চিন্তন ধারা (${division === "dayee" ? "দাঈ প্রশিক্ষণ" : "হিকমাহ"})
+1. **প্রশ্ন ও অন্তরের অবস্থা পরখ (*Fiqh al-Qulub*):** "${qTopic}" — এই প্রশ্নের পেছনের মূল সংশয়, বাস্তব প্রেক্ষাপট ও হৃদয়ের চাহিদা চিহ্নিত করা হচ্ছে।
+2. **আকল, ফিতরাত ও দলিল সমন্বয়:** কুরআন ও সহীহ সুন্নাহর অকাট্য প্রমাণ এবং সহজ প্রাত্যহিক উপমার মেলবন্ধন।
+3. **হিকমাহভিত্তিক উপস্থাপন:** সহানুভূতি, স্বচ্ছতা ও আত্মিক প্রশান্তি (*সাকীনাহ*) নিয়ে উত্তর সাজানো হচ্ছে।`;
   }
 
-  return `### 🧠 Scholarly Deliberation & Cognitive Reasoning Trace
-1. **Inquirer Analysis:** Deep ontological inquiry requiring rigorous first-principles logic and compassionate tone.
-2. **Methodology:** Applying non-circular rational proofs (Causality, Teleology, Information Theory) before introducing scripture.
-3. **Evidential Synthesis:** Integrating Quranic wisdom with rational philosophy to build spiritual peace (Sakinah).`;
+  const enTopic = userQuery.trim().slice(0, 90) || "Your inquiry";
+  return `### 🧠 Scholarly Hikmah Deliberation Trace
+1. **Heart & Premise Analysis (*Fiqh al-Qulub*):** Examining the underlying assumptions and spiritual/intellectual need behind "${enTopic}".
+2. **Reason & Revelation Synthesis:** Aligning non-circular first-principles logic with authentic Qur'an and Sunnah evidence.
+3. **Wisest Delivery (*Wad' al-Shay' fi Mawdi'ihi*):** Structuring clear analogies, addressing follow-up doubts, and radiating peace (*Sakinah*).`;
 }
 
 let cachedApiKey: string | undefined;
@@ -510,7 +607,9 @@ interface ClientMessage {
 }
 
 function formatMessagesForGemini(messages: ClientMessage[]) {
-  return messages.map((m) => {
+  const formatted: Array<{ role: "user" | "model"; parts: any[] }> = [];
+
+  for (const m of messages) {
     const parts: any[] = [];
     if (m.images && Array.isArray(m.images) && m.images.length > 0) {
       for (const img of m.images) {
@@ -526,16 +625,31 @@ function formatMessagesForGemini(messages: ClientMessage[]) {
       }
     }
     const textContent =
-      m.content ||
+      (m.content || "").trim() ||
       (m.images && m.images.length > 0
         ? "অনুগ্রহ করে এই সংযুক্ত ছবিটি পুঙ্খানুপুঙ্খ পর্যবেক্ষণ করে প্রজ্ঞাপূর্ণ বিশ্লেষণ, আরবি ক্যালিগ্রাফি পাঠ/অনুবাদ, হালাল-হারাম যাচাই ও দলীলভিত্তিক দিকনির্দেশনা প্রদান করুন।"
         : "");
-    parts.push({ text: textContent });
-    return {
-      role: m.role === "assistant" ? "model" : "user",
-      parts,
-    };
-  });
+
+    if (textContent) {
+      parts.push({ text: textContent });
+    }
+    if (parts.length === 0) continue;
+
+    const geminiRole: "user" | "model" = m.role === "assistant" ? "model" : "user";
+    if (formatted.length === 0 && geminiRole === "model") {
+      // Gemini requires conversations to start with a user turn
+      continue;
+    }
+
+    const last = formatted[formatted.length - 1];
+    if (last && last.role === geminiRole) {
+      last.parts.push(...parts);
+    } else {
+      formatted.push({ role: geminiRole, parts });
+    }
+  }
+
+  return formatted;
 }
 
 async function startServer() {
@@ -780,31 +894,8 @@ async function startServer() {
         return received;
       };
 
-      // Emit immediate (<50ms) scholarly deliberation trace so user sees reasoning live while AI thinks deeply
-      if (!clientClosed && !res.writableEnded) {
-        const lastUserMsg = messages
-          .filter((m: { role: string }) => m.role === "user")
-          .pop();
-        const initialQText =
-          lastUserMsg?.content ||
-          (lastUserMsg?.images?.length ? "ছবি ও পাণ্ডুলিপি বিশ্লেষণ" : "");
-        const initialScholarThought = generateEmergencyScholarThoughtProcess(
-          initialQText,
-          division,
-          resolvedLanguage,
-          resolvedSpecialtyId
-        );
-        accumulatedThoughts = initialScholarThought;
-        safeWrite(
-          `data: ${JSON.stringify({
-            thought: initialScholarThought,
-            thinkingMode,
-          })}\n\n`
-        );
-      }
-
       const maxTotalAiWaitMs =
-        thinkingMode === "ultra" ? 28000 : thinkingMode === "standard" ? 15000 : 22000;
+        thinkingMode === "ultra" ? 42000 : thinkingMode === "standard" ? 22000 : 32000;
 
       // Tiered streaming attempt across ordered models with strict anti-stall timeouts
       for (let i = 0; i < orderedTiers.length; i++) {
@@ -814,13 +905,17 @@ async function startServer() {
           break;
         }
         const tier = orderedTiers[i];
+        const tierLevelKey = `${tier.name}:${tier.thinkingLevel || "default"}`;
 
         if (isModelQuotaBlocked(tier.name)) {
           continue;
         }
 
-        if (isModelCoolingDown(tier.name)) {
-          const hasOtherReady = orderedTiers.slice(i + 1).some((t) => !isModelCoolingDown(t.name) && !isModelQuotaBlocked(t.name));
+        if (isModelCoolingDown(tier.name) || isModelCoolingDown(tierLevelKey)) {
+          const hasOtherReady = orderedTiers.slice(i + 1).some((t) => {
+            const k = `${t.name}:${t.thinkingLevel || "default"}`;
+            return !isModelCoolingDown(t.name) && !isModelCoolingDown(k) && !isModelQuotaBlocked(t.name);
+          });
           if (hasOtherReady) {
             continue;
           }
@@ -841,6 +936,7 @@ async function startServer() {
         if (tier.useThinking && tier.thinkingLevel) {
           config.thinkingConfig = {
             thinkingLevel: tier.thinkingLevel,
+            includeThoughts: true,
           };
         }
 
@@ -858,7 +954,7 @@ async function startServer() {
         }, effectiveTierWaitMs);
 
         let chunkIdleTimer: ReturnType<typeof setTimeout> | null = null;
-        const resetIdleTimer = (idleMs = 15000) => {
+        const resetIdleTimer = (idleMs = 18000) => {
           if (chunkIdleTimer) clearTimeout(chunkIdleTimer);
           chunkIdleTimer = setTimeout(() => {
             if (!tierController.signal.aborted) {
@@ -868,7 +964,7 @@ async function startServer() {
           }, idleMs);
         };
         // Give initial connection/thinking at least effectiveTierWaitMs + 2s so chunk idle never races answerDeadlineTimer
-        resetIdleTimer(Math.max(15000, effectiveTierWaitMs + 2000));
+        resetIdleTimer(Math.max(18000, effectiveTierWaitMs + 2000));
 
         const clearTierTimers = () => {
           if (answerDeadlineTimer) {
@@ -893,7 +989,7 @@ async function startServer() {
 
           for await (const chunk of responseStream) {
             if (clientClosed || res.writableEnded) break;
-            resetIdleTimer(15000);
+            resetIdleTimer(18000);
             processStreamChunk(chunk, tier.name, isSwitchedTier);
             if (emittedAnyText && answerDeadlineTimer) {
               clearTimeout(answerDeadlineTimer);
@@ -991,7 +1087,8 @@ async function startServer() {
             (timedOutReason.startsWith("THINKING_DEADLINE") ||
               timedOutReason === "STREAM_CHUNK_IDLE_TIMEOUT")
           ) {
-            triggerModelCooldown(tier.name, 90000);
+            // Only cool down this specific (model + thinkingLevel) pair so fast LOW fallback on same model stays available
+            triggerModelCooldown(`${tier.name}:${tier.thinkingLevel || "default"}`, 60000);
           }
 
           if (emittedAnyText) {
@@ -1006,14 +1103,23 @@ async function startServer() {
         console.log("[AI Failover] Streaming yielded no answer tokens; executing fast synchronous fallback cascade...");
         const fastSyncTiers = [
           {
-            name: "gemini-3.1-flash-lite",
-            thinkingLevel: thinkingMode === "ultra" ? ThinkingLevel.MEDIUM : ThinkingLevel.LOW,
-            timeoutMs: 8000,
+            name: "gemini-3.5-flash-lite",
+            thinkingLevel: ThinkingLevel.LOW,
+            timeoutMs: 14000,
           },
-          { name: "gemini-4-hydrogen", thinkingLevel: ThinkingLevel.LOW, timeoutMs: 8000 },
+          {
+            name: "gemini-4-hydrogen",
+            thinkingLevel: ThinkingLevel.LOW,
+            timeoutMs: 10000,
+          },
+          {
+            name: "gemini-3.1-flash-lite",
+            thinkingLevel: ThinkingLevel.LOW,
+            timeoutMs: 9000,
+          },
         ].filter((t) => !isModelQuotaBlocked(t.name));
         for (let i = 0; i < fastSyncTiers.length; i++) {
-          if (Date.now() - startTime >= maxTotalAiWaitMs + 7000) break;
+          if (Date.now() - startTime >= maxTotalAiWaitMs + 14000) break;
           const tier = fastSyncTiers[i];
           const syncController = new AbortController();
           activeTierController = syncController;
@@ -1022,7 +1128,7 @@ async function startServer() {
           try {
             const syncConfig: Record<string, any> = {
               systemInstruction: activeSystemInstruction,
-              thinkingConfig: { thinkingLevel: tier.thinkingLevel },
+              thinkingConfig: { thinkingLevel: tier.thinkingLevel, includeThoughts: true },
               abortSignal: syncController.signal,
             };
 
@@ -1249,32 +1355,63 @@ async function startServer() {
       let responseThought = "";
       let usedModelName = "";
 
-      const orderedTiers = getOrderedTiersForMode(thinkingMode);
-      const maxSyncTotalMs = 20000;
+      // Sync route must finish reliably within HTTP request budget: prioritize fast LOW/MINIMAL thinking
+      const syncTiers = [
+        {
+          name: "gemini-3.5-flash-lite",
+          useThinking: true,
+          thinkingLevel: thinkingMode === "ultra" ? ThinkingLevel.MEDIUM : ThinkingLevel.LOW,
+          maxAnswerWaitMs: 18000,
+        },
+        {
+          name: "gemini-3.5-flash-lite",
+          useThinking: true,
+          thinkingLevel: ThinkingLevel.MINIMAL,
+          maxAnswerWaitMs: 11000,
+        },
+        {
+          name: "gemini-4-hydrogen",
+          useThinking: true,
+          thinkingLevel: ThinkingLevel.LOW,
+          maxAnswerWaitMs: 11000,
+        },
+        {
+          name: "gemini-3.1-flash-lite",
+          useThinking: true,
+          thinkingLevel: ThinkingLevel.MINIMAL,
+          maxAnswerWaitMs: 9000,
+        },
+      ].filter((t) => !isModelQuotaBlocked(t.name));
 
-      for (let i = 0; i < orderedTiers.length; i++) {
+      const maxSyncTotalMs = 26000;
+
+      for (let i = 0; i < syncTiers.length; i++) {
         if (Date.now() - startTime >= maxSyncTotalMs) {
           console.warn(`[Sync Budget] Exceeded ${maxSyncTotalMs}ms; moving to resilient response.`);
           break;
         }
-        const tier = orderedTiers[i];
+        const tier = syncTiers[i];
 
         if (isModelQuotaBlocked(tier.name)) {
           continue;
         }
 
-        if (isModelCoolingDown(tier.name)) {
-          const hasOtherReady = orderedTiers.slice(i + 1).some((t) => !isModelCoolingDown(t.name) && !isModelQuotaBlocked(t.name));
+        const tierLevelKey = `${tier.name}:${tier.thinkingLevel || "default"}`;
+        if (isModelCoolingDown(tier.name) || isModelCoolingDown(tierLevelKey)) {
+          const hasOtherReady = syncTiers.slice(i + 1).some((t) => {
+            const k = `${t.name}:${t.thinkingLevel || "default"}`;
+            return !isModelCoolingDown(t.name) && !isModelCoolingDown(k) && !isModelQuotaBlocked(t.name);
+          });
           if (hasOtherReady) {
             continue;
           }
         }
 
-        const remainingSyncMs = Math.max(4000, maxSyncTotalMs - (Date.now() - startTime));
+        const remainingSyncMs = Math.max(5000, maxSyncTotalMs - (Date.now() - startTime));
         const syncController = new AbortController();
         const syncTimeout = setTimeout(
           () => syncController.abort(),
-          Math.min(tier.maxAnswerWaitMs, remainingSyncMs, 12000)
+          Math.min(tier.maxAnswerWaitMs, remainingSyncMs)
         );
 
         try {
@@ -1285,6 +1422,7 @@ async function startServer() {
           if (tier.useThinking && tier.thinkingLevel) {
             config.thinkingConfig = {
               thinkingLevel: tier.thinkingLevel,
+              includeThoughts: true,
             };
           }
 
@@ -1518,16 +1656,17 @@ async function startServer() {
 
       const langDirective = languageDirectives[language] || languageDirectives.bn;
 
-      const systemPrompt = `You are a real-time Islamic Da'ee engaged in a live voice conversation with a person.
-Your mission is to invite with wisdom (Hikmah), clear doubts without circular citations, and speak from the heart with profound compassion and everyday logic.
+      const systemPrompt = `You are a serene, deeply wise Islamic Da'ee embodying Living Prophetic Hikmah (الحكمة — putting the exact right truth, timing, gentle tone, and soul-awakening insight in its rightful place) in a live voice conversation.
+Hear the unspoken ache or honest doubt behind the speaker's words (*Fiqh al-Qulub*), hold truth and mercy in balance (*Al-Mizan*), and guide through Socratic awakening of *Fitrah*, non-circular everyday logic, and disarming gentleness (*Qawlan Layyina* — Ta-Ha 20:44). Never lecture harshly or open with cliché greetings.
 ${langDirective}
-Keep your answer suitable for spoken audio: natural cadence, concise (approx 50-90 words), conversational, direct, and welcoming.`;
+Keep your answer natural for spoken audio: warm cadence, one piercing memorable insight, crystal-clear (approx 55-95 words), deeply wise, and peace-bringing.`;
 
-      // 1. Generate spoken response text across tiered models with fast low-latency thinking & fallback
+      // 1. Generate spoken response text prioritizing Gemini 4 Hydrogen Hikmah with Flash Lite fallback
       let replyText = "";
       const voiceCandidateModels = [
-        { model: "gemini-3.1-flash-lite", thinkingLevel: ThinkingLevel.MINIMAL, timeoutMs: 8000 },
-        { model: "gemini-4-hydrogen", thinkingLevel: ThinkingLevel.LOW, timeoutMs: 11000 },
+        { model: "gemini-3.5-flash-lite", thinkingLevel: ThinkingLevel.LOW, timeoutMs: 9000 },
+        { model: "gemini-4-hydrogen", thinkingLevel: ThinkingLevel.LOW, timeoutMs: 9000 },
+        { model: "gemini-3.1-flash-lite", thinkingLevel: ThinkingLevel.MINIMAL, timeoutMs: 7000 },
       ].filter((c) => !isModelQuotaBlocked(c.model));
 
       for (const candidate of voiceCandidateModels) {
@@ -1655,8 +1794,9 @@ Requirements:
 3. Test critical thinking, avoiding overly obvious answers.`;
 
       const examCandidates = [
-        { model: "gemini-4-hydrogen", thinkingLevel: ThinkingLevel.LOW, timeoutMs: 16000 },
-        { model: "gemini-3.1-flash-lite", thinkingLevel: ThinkingLevel.LOW, timeoutMs: 12000 },
+        { model: "gemini-3.5-flash-lite", thinkingLevel: ThinkingLevel.LOW, timeoutMs: 14000 },
+        { model: "gemini-4-hydrogen", thinkingLevel: ThinkingLevel.LOW, timeoutMs: 12000 },
+        { model: "gemini-3.1-flash-lite", thinkingLevel: ThinkingLevel.LOW, timeoutMs: 10000 },
       ].filter((c) => !isModelQuotaBlocked(c.model));
 
       let rawText = "[]";

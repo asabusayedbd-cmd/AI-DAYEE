@@ -8,120 +8,107 @@ interface DivisionSwitcherProps {
   messageCount: number;
 }
 
-export const DivisionSwitcher: React.FC<DivisionSwitcherProps> = ({
+export const DivisionSwitcher: React.FC<DivisionSwitcherProps> = React.memo(({
   activeDivision,
   onSelectDivision,
 }) => {
   return (
-    <div className="w-full mb-6">
-      {/* Visual Division Selector Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-1.5 bg-[#EFE9DC] border border-[#DDD3C2] rounded-2xl shadow-inner">
-        {/* Division 1: General & Common */}
+    <div className="w-full mb-4">
+      <div
+        role="tablist"
+        aria-label="Division Mode"
+        className="grid grid-cols-1 sm:grid-cols-2 gap-2 p-1.5 bg-[#EDE6D8] border border-[#DDD3C0] rounded-2xl"
+      >
+        {/* Division 1: Universal Inquiry */}
         <button
           type="button"
+          role="tab"
+          aria-selected={activeDivision === 'common'}
           onClick={() => onSelectDivision('common')}
-          className={`relative p-3.5 sm:p-4 rounded-xl text-left transition-all cursor-pointer flex flex-col justify-between ${
+          className={`relative px-3.5 py-3 rounded-xl text-left transition-[background-color,border-color,box-shadow,transform] duration-150 active:scale-[0.99] cursor-pointer flex items-center justify-between gap-3 min-h-[56px] ${
             activeDivision === 'common'
-              ? 'bg-[#FFFFFF] text-[#1D211C] shadow-sm border border-[#D5C9B3] ring-1 ring-[#183B2B]/20'
-              : 'bg-transparent text-[#5B5547] hover:bg-[#F7F3EB]'
+              ? 'bg-[#FFFFFF] text-[#1D211C] shadow-xs border border-[#C6B89E]'
+              : 'bg-transparent text-[#5B5547] border border-transparent hover:bg-[#FAF7F0]/80'
           }`}
         >
-          <div className="flex items-start justify-between gap-2 mb-2">
-            <div className="flex items-center gap-2">
-              <div
-                className={`w-8 h-8 rounded-lg flex items-center justify-center ${
-                  activeDivision === 'common'
-                    ? 'bg-[#F4EDE0] text-[#7A521D]'
-                    : 'bg-[#E5DDCB] text-[#7A7263]'
-                }`}
-              >
-                <Sparkles className="w-4 h-4" />
-              </div>
-              <div>
-                <span className="text-[10px] font-bold uppercase tracking-wider text-[#825C27]">
-                  ১ম বিভাগ • Division 1
-                </span>
-                <h2 className="text-sm sm:text-base font-bold text-[#183B2B] leading-snug font-serif">
-                  সার্বজনীন জিজ্ঞাসা ও হেদায়াত
-                </h2>
-              </div>
+          <div className="flex items-center gap-3 min-w-0">
+            <div
+              className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 transition-colors ${
+                activeDivision === 'common'
+                  ? 'bg-[#F4EDE0] text-[#7A521D] border border-[#E5D7BE]'
+                  : 'bg-[#E4DDD0] text-[#6E6759]'
+              }`}
+            >
+              <Sparkles className="w-4 h-4" />
             </div>
-            {activeDivision === 'common' && (
-              <CheckCircle2 className="w-4 h-4 text-[#2E7855] shrink-0 mt-0.5" />
-            )}
+            <div className="min-w-0">
+              <div className="flex items-center gap-1.5 text-[11px] font-medium text-[#825C27]">
+                <span>১ম বিভাগ</span>
+                <span aria-hidden="true">·</span>
+                <span>সহজ ও হৃদয়গ্রাহী উত্তর</span>
+              </div>
+              <h2 className="text-sm sm:text-[15px] font-bold text-[#183B2B] leading-snug font-serif truncate">
+                সার্বজনীন জিজ্ঞাসা ও হেদায়াত
+              </h2>
+            </div>
           </div>
-
-          <p className="text-xs text-[#52554C] leading-relaxed mb-2">
-            সকল মানুষ, অনুসন্ধিৎসু অমুসলিম ও সাধারণ মুসলিমদের জন্য। জীবনের অর্থ, সংশয় নিরসন, ঈমানি সান্ত্বনা ও সহজ সমাধান।
-          </p>
-
-          <div className="flex items-center gap-1 text-[11px] font-semibold text-[#7A521D] mt-auto">
-            <span>সহজ, স্নেহময় ও হৃদয়গ্রাহী উত্তর</span>
-            <ArrowRight className="w-3 h-3" />
-          </div>
+          {activeDivision === 'common' ? (
+            <CheckCircle2 className="w-4 h-4 text-[#183B2B] shrink-0" />
+          ) : (
+            <ArrowRight className="w-4 h-4 text-[#8C8373] shrink-0" />
+          )}
         </button>
 
-        {/* Division 2: Da'i Training & Mentorship */}
+        {/* Division 2: Da'i Training Academy */}
         <button
           type="button"
+          role="tab"
+          aria-selected={activeDivision === 'dayee'}
           onClick={() => onSelectDivision('dayee')}
-          className={`relative p-3.5 sm:p-4 rounded-xl text-left transition-all cursor-pointer flex flex-col justify-between ${
+          className={`relative px-3.5 py-3 rounded-xl text-left transition-[background-color,border-color,box-shadow,transform] duration-150 active:scale-[0.99] cursor-pointer flex items-center justify-between gap-3 min-h-[56px] ${
             activeDivision === 'dayee'
-              ? 'bg-[#183B2B] text-[#FFFFFF] shadow-sm border border-[#14342B] ring-1 ring-[#183B2B]'
-              : 'bg-transparent text-[#5B5547] hover:bg-[#F7F3EB]'
+              ? 'bg-[#183B2B] text-[#FFFFFF] shadow-xs border border-[#10291E]'
+              : 'bg-transparent text-[#5B5547] border border-transparent hover:bg-[#FAF7F0]/80'
           }`}
         >
-          <div className="flex items-start justify-between gap-2 mb-2">
-            <div className="flex items-center gap-2">
+          <div className="flex items-center gap-3 min-w-0">
+            <div
+              className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 transition-colors ${
+                activeDivision === 'dayee'
+                  ? 'bg-[#224A38] text-[#E0C9A6] border border-[#2F614A]'
+                  : 'bg-[#E4DDD0] text-[#6E6759]'
+              }`}
+            >
+              <GraduationCap className="w-4 h-4" />
+            </div>
+            <div className="min-w-0">
               <div
-                className={`w-8 h-8 rounded-lg flex items-center justify-center ${
-                  activeDivision === 'dayee'
-                    ? 'bg-[#224A38] text-[#E0C9A6]'
-                    : 'bg-[#E5DDCB] text-[#7A7263]'
+                className={`flex items-center gap-1.5 text-[11px] font-medium ${
+                  activeDivision === 'dayee' ? 'text-[#D5C29F]' : 'text-[#6A6355]'
                 }`}
               >
-                <GraduationCap className="w-4 h-4" />
+                <span>২য় বিভাগ</span>
+                <span aria-hidden="true">·</span>
+                <span>GORAP ও ফিল্ড ড্রিল</span>
               </div>
-              <div>
-                <span
-                  className={`text-[10px] font-bold uppercase tracking-wider ${
-                    activeDivision === 'dayee' ? 'text-[#D5C29F]' : 'text-[#5B5547]'
-                  }`}
-                >
-                  ২য় বিভাগ • Division 2
-                </span>
-                <h2
-                  className={`text-sm sm:text-base font-bold leading-snug font-serif ${
-                    activeDivision === 'dayee' ? 'text-[#FFFFFF]' : 'text-[#183B2B]'
-                  }`}
-                >
-                  দাঈ একাডেমি ও প্রশিক্ষণ
-                </h2>
-              </div>
+              <h2
+                className={`text-sm sm:text-[15px] font-bold leading-snug font-serif truncate ${
+                  activeDivision === 'dayee' ? 'text-[#FFFFFF]' : 'text-[#183B2B]'
+                }`}
+              >
+                দাঈ একাডেমি ও প্রশিক্ষণ
+              </h2>
             </div>
-            {activeDivision === 'dayee' && (
-              <CheckCircle2 className="w-4 h-4 text-[#D8C7A5] shrink-0 mt-0.5" />
-            )}
           </div>
-
-          <p
-            className={`text-xs leading-relaxed mb-2 ${
-              activeDivision === 'dayee' ? 'text-[#D7E3DC]' : 'text-[#52554C]'
-            }`}
-          >
-            দাঈ, তার্কিক ও শিক্ষার্থীদের জন্য। তুলনামূলক ধর্মতত্ত্ব, যুক্তির ব্যবচ্ছেদ, GORAP মেথড ও ফিল্ড প্র্যাকটিস ড্রিল।
-          </p>
-
-          <div
-            className={`flex items-center gap-1 text-[11px] font-semibold mt-auto ${
-              activeDivision === 'dayee' ? 'text-[#E0C9A6]' : 'text-[#183B2B]'
-            }`}
-          >
-            <span>পদ্ধতিগত প্রশিক্ষণ ও প্র্যাকটিস ড্রিল</span>
-            <ArrowRight className="w-3 h-3" />
-          </div>
+          {activeDivision === 'dayee' ? (
+            <CheckCircle2 className="w-4 h-4 text-[#E0C9A6] shrink-0" />
+          ) : (
+            <ArrowRight className="w-4 h-4 text-[#8C8373] shrink-0" />
+          )}
         </button>
       </div>
     </div>
   );
-};
+});
+
+DivisionSwitcher.displayName = 'DivisionSwitcher';
